@@ -1,0 +1,47 @@
+@let pending = pendingKind();
+@let item = milestone();
+
+<span class="date-cell" role="cell">
+  <span class="date-pill">{{ item.date | date: "dd/MM/yy" }}</span>
+  @if (pending === 'syncing') {
+    <app-sync-pending-icon></app-sync-pending-icon>
+  }
+</span>
+<span class="age-cell" role="cell">{{ age() ?? '-' }}</span>
+<span class="description-cell" role="cell">
+  <bdi>{{ item.description }}</bdi>
+</span>
+
+<span class="actions-cell" role="cell">
+  <button
+    mat-icon-button
+    [matMenuTriggerFor]="menu"
+    [disabled]="pending === 'saving'"
+    [attr.aria-label]="strings.ACTIONS"
+  >
+    <mat-icon>more_vert</mat-icon>
+  </button>
+  <mat-menu #menu="matMenu">
+    <button
+      mat-menu-item
+      [disabled]="pending !== null"
+      (click)="openEditMilestoneForm()"
+    >
+      <mat-icon>edit</mat-icon>
+      <span>{{ strings.EDIT }}</span>
+    </button>
+    <button
+      mat-menu-item
+      class="app-danger-action"
+      [disabled]="pending !== null"
+      (click)="onDelete()"
+    >
+      <mat-icon>delete</mat-icon>
+      <span>{{ strings.DELETE }}</span>
+    </button>
+  </mat-menu>
+</span>
+
+@if (pending === 'saving') {
+  <app-busy-overlay></app-busy-overlay>
+}

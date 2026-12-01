@@ -1,0 +1,70 @@
+// The grid for the header and every row (rows inherit these properties). Every
+// row keeps all four cells at every width, so assistive tech always reads the
+// same columns; only the placement changes.
+//
+// Phone: the age sits under the date pill, which leaves the description most
+// of the width. The two flexible rows around the date/age pair share any extra
+// height, so the pair stays centred beside a description that wraps.
+.milestones-table {
+  --milestone-columns: 6rem minmax(0, 1fr) 40px;
+  --milestone-rows: 1fr auto auto 1fr;
+  --milestone-areas:
+    '. description actions'
+    'date description actions'
+    'age description actions'
+    '. description actions';
+  overflow: hidden;
+
+  // From here the age has a column of its own.
+  @media (min-width: 600px) {
+    --milestone-columns: 6rem 10rem minmax(0, 1fr) 40px;
+    --milestone-rows: auto;
+    --milestone-areas: 'date age description actions';
+  }
+}
+
+.table-header {
+  display: grid;
+  grid-template-columns: var(--milestone-columns);
+  grid-template-rows: var(--milestone-rows);
+  grid-template-areas: var(--milestone-areas);
+  align-items: center;
+  column-gap: 4px;
+  padding-block: 8px;
+  padding-inline: 8px 4px;
+  background-color: var(--app-surface-subtle);
+  color: var(--app-text-primary);
+  font: var(--mat-sys-label-medium);
+  text-align: center;
+}
+
+.header-date {
+  grid-area: date;
+}
+
+// On a phone it is a second line under "תאריך", styled like the growth
+// table's unit line; from 600px it is a header like the rest.
+.header-age {
+  grid-area: age;
+  color: var(--app-text-secondary);
+  font: var(--mat-sys-label-small);
+
+  @media (min-width: 600px) {
+    color: inherit;
+    font: inherit;
+  }
+}
+
+// Start-aligned, like the descriptions under it.
+.header-description {
+  grid-area: description;
+  text-align: start;
+}
+
+.header-actions {
+  grid-area: actions;
+}
+
+app-milestones-list-item {
+  border-block-start: 1px solid var(--app-border);
+}

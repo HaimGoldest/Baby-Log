@@ -1,0 +1,22 @@
+@use '@angular/material' as mat;
+
+// Laid out like the event dialog: the dialog is capped at 300px, so each field
+// is a full-width row of its own rather than Material's default inline-flex.
+mat-form-field {
+  display: flex;
+  min-width: 0;
+}
+
+.milestone-form-content {
+  overflow-x: hidden;
+
+  // Material gives dialog content no bottom padding when it has actions, and
+  // the description's character counter is a fraction of a pixel taller than
+  // that slot, which shows a scrollbar. A few pixels of padding absorb it (see
+  // the event form, which has the same counter).
+  @include mat.dialog-overrides(
+    (
+      with-actions-content-padding: 20px 24px 4px,
+    )
+  );
+}

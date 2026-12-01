@@ -1,0 +1,30 @@
+// `main` in the app shell is a flex column with overflow hidden, so the page
+// scrolls itself instead of the document.
+:host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+// The bottom padding (FAB 56px plus 16px either side) lets the last row scroll
+// clear of the FAB.
+.milestones-page {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  padding-block: 8px 88px;
+  padding-inline: 4px;
+}
+
+// Centred without transforms so it holds in RTL. Above page content but below
+// CDK overlays (z-index 1000), so dialogs and menus cover it. Colours come from
+// the FAB tokens in src/styles.scss.
+.fab {
+  position: fixed;
+  inset-block-end: 16px;
+  inset-inline: 0;
+  z-index: 10;
+  margin-inline: auto;
+}

@@ -23,19 +23,9 @@ export default class BabyInfoStrings {
   public static readonly KG = 'ק"ג';
   public static readonly CM = 'ס"מ';
 
-  // Age phrase (see baby-age.ts).
+  // Age phrase (see baby-age.ts); the unit words are in AgeStrings.
   public static readonly AGE_MALE = 'בן';
   public static readonly AGE_FEMALE = 'בת';
   public static readonly BORN_TODAY_MALE = 'נולד היום';
   public static readonly BORN_TODAY_FEMALE = 'נולדה היום';
-  public static readonly AND = 'ו';
-  public static readonly YEAR = 'שנה';
-  public static readonly TWO_YEARS = 'שנתיים';
-  public static readonly YEARS = 'שנים';
-  public static readonly MONTH = 'חודש';
-  public static readonly TWO_MONTHS = 'חודשיים';
-  public static readonly MONTHS = 'חודשים';
-  public static readonly DAY = 'יום';
-  public static readonly TWO_DAYS = 'יומיים';
-  public static readonly DAYS = 'ימים';
 }

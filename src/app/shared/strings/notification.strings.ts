@@ -21,6 +21,13 @@ export default class NotificationStrings {
   public static readonly DELETE_MEASUREMENT_FAILED =
     'מחיקת המדידה נכשלה. נסו שוב.';
 
+  public static readonly ADD_MILESTONE_FAILED =
+    'הוספת אבן הדרך נכשלה והיא לא נשמרה. נסו שוב.';
+  public static readonly UPDATE_MILESTONE_FAILED =
+    'עדכון אבן הדרך נכשל והשינויים לא נשמרו. נסו שוב.';
+  public static readonly DELETE_MILESTONE_FAILED =
+    'מחיקת אבן הדרך נכשלה. נסו שוב.';
+
   public static readonly SAVE_PREFERENCES_FAILED =
     'שמירת ההעדפות נכשלה. נסו שוב.';
 

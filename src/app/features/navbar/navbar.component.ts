@@ -55,6 +55,7 @@ export class NavbarComponent {
 
   public readonly babyEventsPage = AppRoute.BabyEvents;
   public readonly growthTrackingPage = AppRoute.GrowthTracking;
+  public readonly milestonesPage = AppRoute.Milestones;
   public readonly babyEventPreferencesPage = AppRoute.BabyEventPreferences;
   public readonly addBabyPage = AppRoute.AddBaby;
   public readonly babyInfoPage = AppRoute.BabyInfo;

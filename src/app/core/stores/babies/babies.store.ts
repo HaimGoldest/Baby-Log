@@ -94,6 +94,7 @@ export const BabiesStore = signalStore(
           uid: store._firestoreHelper.generateUid(),
           eventsData: [],
           measurementsData: [],
+          milestonesData: [],
           usersUids: [userUid],
         };
 

@@ -1,0 +1,34 @@
+@if (milestones().length > 0) {
+  <mat-card
+    appearance="outlined"
+    class="milestones-table"
+    role="table"
+    [attr.aria-label]="strings.TABLE_LABEL"
+  >
+    <div class="table-header" role="row">
+      <span class="header-date" role="columnheader">{{ strings.DATE }}</span>
+      <span class="header-age" role="columnheader">{{ strings.AGE }}</span>
+      <span class="header-description" role="columnheader">
+        {{ strings.DESCRIPTION }}
+      </span>
+      <span
+        class="header-actions"
+        role="columnheader"
+        [attr.aria-label]="strings.ACTIONS"
+      ></span>
+    </div>
+
+    @for (milestone of milestones(); track milestone.uid) {
+      <app-milestones-list-item
+        [milestone]="milestone"
+        [birthDate]="birthDate()"
+      ></app-milestones-list-item>
+    }
+  </mat-card>
+} @else {
+  <app-alert-message
+    type="info"
+    [title]="strings.NO_MILESTONES_FOUND"
+    [message]="strings.ADD_NEW_MILESTONE"
+  ></app-alert-message>
+}

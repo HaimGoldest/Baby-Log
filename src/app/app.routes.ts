@@ -37,6 +37,15 @@ export const appRoutes: Routes = [
   },
 
   {
+    path: AppRoute.Milestones,
+    loadComponent: () =>
+      import('./features/milestones/pages/milestones.page').then(
+        (m) => m.MilestonesPage
+      ),
+    canActivate: [appGuard],
+  },
+
+  {
     path: AppRoute.AddBaby,
     loadComponent: () =>
       import('./features/add-baby/add-baby.page').then((m) => m.AddBabyPage),

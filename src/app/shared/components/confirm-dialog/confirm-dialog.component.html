@@ -1,0 +1,19 @@
+<h2 mat-dialog-title>{{ data.title }}</h2>
+<hr />
+<mat-dialog-content>
+  <p class="message">{{ data.message }}</p>
+  @if (data.detail) {
+    <p class="detail"><bdi>{{ data.detail }}</bdi></p>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button [mat-dialog-close]="false">{{ strings.CANCEL }}</button>
+  <button
+    mat-flat-button
+    [class.app-danger-action]="data.danger"
+    [mat-dialog-close]="true"
+  >
+    {{ data.confirmLabel }}
+  </button>
+</mat-dialog-actions>

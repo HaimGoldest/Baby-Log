@@ -1,13 +1,12 @@
 import { Gender } from '../../enums/gender.enum';
+import {
+  AGE_UNIT_WORDS,
+  AgeUnitWords,
+  calendarAge,
+  countPhrase,
+  withAnd,
+} from '../../shared/utils/calendar-age';
 import BabyInfoStrings from './baby-info.strings';
-
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-interface UnitWords {
-  one: string;
-  two: string;
-  many: string;
-}
 
 /**
  * The baby's age as a short Hebrew phrase, such as "בן 4 חודשים ו־5 ימים" or
@@ -25,11 +24,9 @@ export function formatBabyAge(
 
   const strings = BabyInfoStrings;
   const isFemale = gender === Gender.Female;
-  const years = { one: strings.YEAR, two: strings.TWO_YEARS, many: strings.YEARS };
-  const months = { one: strings.MONTH, two: strings.TWO_MONTHS, many: strings.MONTHS };
-  const days = { one: strings.DAY, two: strings.TWO_DAYS, many: strings.DAYS };
+  const { years, months, days } = AGE_UNIT_WORDS;
 
-  let units: [number, UnitWords][];
+  let units: [number, AgeUnitWords][];
   if (age.years > 0) {
     units = [[age.years, years], [age.months, months]];
   } else if (age.months > 0) {
@@ -48,53 +45,4 @@ export function formatBabyAge(
 
   const phrase = second ? `${first} ${withAnd(second)}` : first;
   return `${isFemale ? strings.AGE_FEMALE : strings.AGE_MALE} ${phrase}`;
-}
-
-/**
- * Whole years, months and days from birth to today, by calendar date (time of
- * day ignored). A birthday on a day the current month lacks (e.g. the 31st)
- * falls on that month's last day. Null when the birth date is in the future.
- */
-function calendarAge(
-  birth: Date,
-  today: Date,
-): { years: number; months: number; days: number } | null {
-  let totalMonths =
-    (today.getFullYear() - birth.getFullYear()) * 12 +
-    today.getMonth() -
-    birth.getMonth();
-  if (today.getDate() < birth.getDate()) totalMonths -= 1;
-  if (totalMonths < 0) return null;
-
-  const anchorMonth = birth.getMonth() + totalMonths;
-  const anchorMonthLength = new Date(
-    birth.getFullYear(),
-    anchorMonth + 1,
-    0,
-  ).getDate();
-  const anchor = Date.UTC(
-    birth.getFullYear(),
-    anchorMonth,
-    Math.min(birth.getDate(), anchorMonthLength),
-  );
-  const now = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
-
-  return {
-    years: Math.floor(totalMonths / 12),
-    months: totalMonths % 12,
-    days: Math.round((now - anchor) / MS_PER_DAY),
-  };
-}
-
-/** Hebrew counts: a singular and a dual form, then "<n> <plural>". */
-function countPhrase(count: number, words: UnitWords): string {
-  if (count === 1) return words.one;
-  if (count === 2) return words.two;
-  return `${count} ${words.many}`;
-}
-
-/** "ו" attaches straight onto a word, and through a maqaf onto a numeral. */
-function withAnd(phrase: string): string {
-  const and = BabyInfoStrings.AND;
-  return /^\d/.test(phrase) ? `${and}־${phrase}` : `${and}${phrase}`;
 }
