@@ -7,8 +7,21 @@ export interface Baby {
   birthDate: Date;
   eventsData: BabyEvent[];
   measurementsData: BabyMeasurement[];
+  /**
+   * Absent on babies created before milestones existed, so read it with
+   * `?? []`. The first add creates it, and `mutateArray` already treats a
+   * missing field as empty.
+   */
+  milestonesData?: BabyMilestone[];
   imageUrl?: string;
   usersUids: string[];
+}
+
+/** A dated developmental milestone, such as a first step. */
+export interface BabyMilestone {
+  uid: string;
+  date: Date;
+  description: string;
 }
 
 /**

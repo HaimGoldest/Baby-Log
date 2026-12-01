@@ -1,0 +1,13 @@
+.message {
+  margin: 0;
+}
+
+// The user's own text, set apart from the message. <bdi> in the template keeps
+// mixed Hebrew and English in order; a long unbroken word wraps rather than
+// widening the dialog.
+.detail {
+  margin-block: 12px 0;
+  color: var(--app-text-primary);
+  font: var(--mat-sys-title-small);
+  overflow-wrap: anywhere;
+}

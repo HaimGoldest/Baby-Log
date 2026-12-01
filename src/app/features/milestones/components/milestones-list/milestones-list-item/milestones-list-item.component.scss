@@ -1,0 +1,64 @@
+// One table row, placed on the --milestone-* grid defined once on the table in
+// MilestonesListComponent, so its cells line up with the header at every width.
+// Rows grow with their description; nothing here is fixed-height.
+:host {
+  position: relative; // anchors the busy overlay
+  display: grid;
+  grid-template-columns: var(--milestone-columns);
+  grid-template-rows: var(--milestone-rows);
+  grid-template-areas: var(--milestone-areas);
+  align-items: center;
+  column-gap: 4px;
+  min-height: 52px;
+  padding-block: 6px;
+  padding-inline: 8px 4px; // matches the header row
+}
+
+// Centred, like the header above it.
+.date-cell {
+  grid-area: date;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.date-pill {
+  padding: 2px 10px;
+  border-radius: var(--mat-sys-corner-full);
+  background-color: var(--app-primary-container);
+  color: var(--app-on-primary-container);
+  font: var(--mat-sys-label-large);
+  white-space: nowrap;
+}
+
+// On a phone a small line under the date pill; from 600px a column of its own.
+// It may wrap rather than be cut, since the row can grow.
+.age-cell {
+  grid-area: age;
+  min-width: 0;
+  margin-block-start: 2px;
+  color: var(--app-text-secondary);
+  font: var(--mat-sys-label-medium);
+  text-align: center;
+
+  @media (min-width: 600px) {
+    margin-block-start: 0;
+    color: var(--app-text-primary);
+    font: var(--mat-sys-body-medium);
+  }
+}
+
+// Wraps freely; a long unbroken word breaks instead of widening the table.
+.description-cell {
+  grid-area: description;
+  min-width: 0;
+  color: var(--app-text-primary);
+  font: var(--mat-sys-body-medium);
+  overflow-wrap: anywhere;
+}
+
+.actions-cell {
+  grid-area: actions;
+}

@@ -1,0 +1,60 @@
+@let date = milestoneForm.controls.date;
+@let description = milestoneForm.controls.description;
+
+<h2 mat-dialog-title>
+  {{ data.milestone ? strings.EDIT_MILESTONE : strings.ADD_MILESTONE }}
+</h2>
+<hr />
+
+<mat-dialog-content
+  class="milestone-form-content"
+  [formGroup]="milestoneForm"
+>
+  <mat-form-field appearance="outline">
+    <mat-label>{{ strings.DATE }}</mat-label>
+    <input
+      matInput
+      [matDatepicker]="datepicker"
+      [min]="minDate"
+      [max]="maxDate"
+      formControlName="date"
+      (click)="datepicker.open()"
+    />
+    <mat-datepicker #datepicker></mat-datepicker>
+    <mat-datepicker-toggle [for]="datepicker" matSuffix></mat-datepicker-toggle>
+    @if (date.hasError('matDatepickerMin')) {
+      <mat-error>{{ strings.DATE_BEFORE_BIRTH }}</mat-error>
+    } @else if (date.hasError('matDatepickerMax')) {
+      <mat-error>{{ strings.DATE_IN_FUTURE }}</mat-error>
+    } @else if (date.invalid) {
+      <mat-error>{{ strings.ENTER_VALID_DATE }}</mat-error>
+    }
+  </mat-form-field>
+
+  <mat-form-field appearance="outline">
+    <mat-label>{{ strings.DESCRIPTION }}</mat-label>
+    <input
+      matInput
+      formControlName="description"
+      [maxlength]="maxDescriptionLength"
+      [placeholder]="strings.DESCRIPTION_PLACEHOLDER"
+    />
+    <mat-hint align="end">
+      {{ description.value.length }}/{{ maxDescriptionLength }}
+    </mat-hint>
+    @if (description.hasError('required') || description.hasError('pattern')) {
+      <mat-error>{{ strings.ENTER_DESCRIPTION }}</mat-error>
+    }
+  </mat-form-field>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button (click)="dialogRef.close()">{{ strings.CANCEL }}</button>
+  <button
+    mat-flat-button
+    [disabled]="milestoneForm.invalid"
+    (click)="onSubmit()"
+  >
+    {{ strings.SAVE }}
+  </button>
+</mat-dialog-actions>
