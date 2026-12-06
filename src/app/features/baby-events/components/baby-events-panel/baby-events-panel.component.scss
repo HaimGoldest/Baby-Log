@@ -1,7 +1,29 @@
+:host {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Wrapping rows of fixed-width tiles, every row centred, a partial last row
+   included. The component works out what two rows hold from the rendered
+   widths, so this rule is the only place that sets the tile width (taken by
+   the tiles from --panel-tile-width) and the gap. */
 .panel {
+  --panel-tile-width: 68px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: flex-start;
   gap: 8px 4px;
+}
+
+.panel-toggle {
+  align-self: center;
+  margin-block-start: 4px;
+}
+
+/* MD and above */
+@media (min-width: 768px) {
+  .panel {
+    --panel-tile-width: 88px;
+  }
 }

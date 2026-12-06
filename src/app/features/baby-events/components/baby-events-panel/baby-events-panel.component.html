@@ -1,9 +1,25 @@
-<div class="panel">
-  @for (item of activeBabyEventCategories(); track item.category.id) {
+<div #tiles id="baby-events-panel-categories" class="panel">
+  @for (item of visibleCategories(); track item.category.id) {
     <app-baby-events-panel-item
       [babyEventCategory]="item"
       [activeCategoryId]="activeCategoryId()"
       (filter)="onFilter($event)"
+      (logged)="onLogged()"
     ></app-baby-events-panel-item>
   }
 </div>
+
+@if (hasOverflow()) {
+  <button
+    #toggle
+    mat-button
+    type="button"
+    class="panel-toggle"
+    aria-controls="baby-events-panel-categories"
+    [attr.aria-expanded]="expanded()"
+    (click)="toggleExpanded()"
+  >
+    {{ toggleLabel() }}
+    <mat-icon iconPositionEnd>{{ toggleIcon() }}</mat-icon>
+  </button>
+}
