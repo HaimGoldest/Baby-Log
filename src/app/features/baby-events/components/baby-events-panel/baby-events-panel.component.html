@@ -1,4 +1,4 @@
-<div #grid id="baby-events-panel-categories" class="panel">
+<div #tiles id="baby-events-panel-categories" class="panel">
   @for (item of visibleCategories(); track item.category.id) {
     <app-baby-events-panel-item
       [babyEventCategory]="item"

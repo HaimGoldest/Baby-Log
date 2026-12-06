@@ -33,7 +33,7 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  /* The panel's grid column width (see BabyEventsPanelComponent). */
+  /* Set by the panel (see BabyEventsPanelComponent). */
   width: var(--panel-tile-width, 68px);
   padding: 4px 0;
   border: 0;

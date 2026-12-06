@@ -3,17 +3,16 @@
   flex-direction: column;
 }
 
-/* Fixed-width columns, as many as fit. The component reads the column count
-   back from the rendered grid to decide what two rows hold, so this rule is
-   the only place that sets it. auto-fit collapses the unused columns, so a
-   single short row stays centred. The tiles take their width from
-   --panel-tile-width. */
+/* Wrapping rows of fixed-width tiles, every row centred, a partial last row
+   included. The component works out what two rows hold from the rendered
+   widths, so this rule is the only place that sets the tile width (taken by
+   the tiles from --panel-tile-width) and the gap. */
 .panel {
   --panel-tile-width: 68px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, var(--panel-tile-width));
+  display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  align-items: start;
+  align-items: flex-start;
   gap: 8px 4px;
 }
 

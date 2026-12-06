@@ -28,8 +28,8 @@ import BabyEventsPanelStrings from './baby-events-panel.strings';
  *
  * At most two rows are shown, so a long favorites list does not crowd the feed
  * off a phone screen; the rest sit behind a toggle that collapses again once a
- * category is used. How many tiles a row holds is decided by the stylesheet
- * alone and read back from the rendered grid.
+ * category is used. How many tiles a row holds is worked out from the rendered
+ * layout, so the stylesheet alone sets the tile width and gap.
  */
 @Component({
   selector: 'app-baby-events-panel',
@@ -55,13 +55,13 @@ export class BabyEventsPanelComponent {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly grid = viewChild.required<ElementRef<HTMLElement>>('grid');
+  private readonly tiles = viewChild.required<ElementRef<HTMLElement>>('tiles');
   private readonly toggleButton = viewChild<unknown, ElementRef<HTMLElement>>(
     'toggle',
     { read: ElementRef },
   );
 
-  /** Columns the grid is laid out with; 0 until measured, which shows all. */
+  /** Tiles a row holds; 0 until measured, which shows all. */
   private readonly columns = signal(0);
 
   private readonly collapsedCapacity = computed(() => {
@@ -157,26 +157,39 @@ export class BabyEventsPanelComponent {
 
   /**
    * Measures once before the first paint, so a long list never flashes all its
-   * rows, then again whenever the grid's width changes.
+   * rows, then again whenever the container's size changes: on a resize, and
+   * when tiles are added or removed.
    */
   private observeColumns(): void {
-    const grid = this.grid().nativeElement;
-    const measure = (): void => this.columns.set(this.countColumns(grid));
+    const container = this.tiles().nativeElement;
+    const measure = (): void => this.columns.set(this.countColumns(container));
 
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(grid);
+    observer.observe(container);
     this.destroyRef.onDestroy(() => observer.disconnect());
   }
 
   /**
-   * The resolved track list names every column the browser laid out, one by
-   * one, including those `auto-fit` collapsed to 0px, so its length is the
-   * number of tiles a row holds.
+   * Mirrors how a wrapping flex line fills: n tiles fit while
+   * n × tile + (n − 1) × gap ≤ width, so n = ⌊(width + gap) / (tile + gap)⌋.
+   * Widths are read unrounded from the rendered layout, so the count agrees
+   * with the browser's own line breaks even at an exact boundary.
    */
-  private countColumns(grid: HTMLElement): number {
-    const tracks = getComputedStyle(grid).gridTemplateColumns.trim();
-    return tracks === '' || tracks === 'none' ? 0 : tracks.split(/\s+/).length;
+  private countColumns(container: HTMLElement): number {
+    const tile = container.firstElementChild;
+    if (!tile) return 0;
+
+    const style = getComputedStyle(container);
+    const gap = parseFloat(style.columnGap) || 0;
+    const tileWidth = tile.getBoundingClientRect().width;
+    const width =
+      container.getBoundingClientRect().width -
+      parseFloat(style.paddingInlineStart) -
+      parseFloat(style.paddingInlineEnd);
+
+    if (tileWidth <= 0) return 0;
+    return Math.max(1, Math.floor((width + gap) / (tileWidth + gap)));
   }
 
   private scheduleCollapse(): void {
