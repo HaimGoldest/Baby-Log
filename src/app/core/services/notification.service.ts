@@ -3,12 +3,25 @@ import NotificationStrings from '../../shared/strings/notification.strings';
 
 export type NotificationType = 'success' | 'error' | 'info';
 
+/** A button on a notification, such as "reload". */
+export interface NotificationAction {
+  label: string;
+  run: () => void;
+}
+
 export interface AppNotification {
   id: number;
   type: NotificationType;
   title: string;
   message: string;
+  /** Set on prompts only: shown as a button, and keeps the notification up. */
+  action: NotificationAction | null;
 }
+
+/** What `prompt` takes: a notification that carries an action. */
+export type NotificationPrompt = Omit<AppNotification, 'id' | 'action'> & {
+  action: NotificationAction;
+};
 
 /**
  * Single sink for user-facing feedback.
@@ -35,21 +48,37 @@ export class NotificationService {
     message: string,
     title: string = NotificationStrings.ERROR_TITLE
   ): number {
-    return this.push('error', title, message);
+    return this.push({ type: 'error', title, message, action: null });
   }
 
   public success(
     message: string,
     title: string = NotificationStrings.SUCCESS_TITLE
   ): number {
-    return this.push('success', title, message);
+    return this.push({ type: 'success', title, message, action: null });
   }
 
   public info(
     message: string,
     title: string = NotificationStrings.INFO_TITLE
   ): number {
-    return this.push('info', title, message);
+    return this.push({ type: 'info', title, message, action: null });
+  }
+
+  /**
+   * Shows a notification with an action button. Unlike the others it neither
+   * times out nor gets pushed off the stack: it stays until the user acts on
+   * it or dismisses it.
+   */
+  public prompt(prompt: NotificationPrompt): number {
+    return this.push(prompt);
+  }
+
+  /** Removes a prompt and runs its action. */
+  public runAction(id: number): void {
+    const notification = this._notifications().find((n) => n.id === id);
+    this.dismiss(id);
+    notification?.action?.run();
   }
 
   public dismiss(id: number): void {
@@ -63,24 +92,25 @@ export class NotificationService {
     this._notifications.set([]);
   }
 
-  private push(
-    type: NotificationType,
-    title: string,
-    message: string
-  ): number {
+  private push(notification: Omit<AppNotification, 'id'>): number {
     const id = this.nextId++;
-    const notification: AppNotification = { id, type, title, message };
+    const next = [...this._notifications(), { ...notification, id }];
+    const dropped = this.overflow(next);
 
-    this._notifications.update((current) => {
-      const next = [...current, notification];
-      const overflow = next.slice(
-        0,
-        Math.max(0, next.length - NotificationService.MAX_VISIBLE)
-      );
-      overflow.forEach((n) => this.clearTimer(n.id));
-      return next.slice(-NotificationService.MAX_VISIBLE);
-    });
+    dropped.forEach((n) => this.clearTimer(n.id));
+    this._notifications.set(next.filter((n) => !dropped.includes(n)));
+    if (!notification.action) this.scheduleDismiss(id);
 
+    return id;
+  }
+
+  /** The oldest notifications beyond MAX_VISIBLE. Prompts are never dropped. */
+  private overflow(list: AppNotification[]): AppNotification[] {
+    const excess = list.length - NotificationService.MAX_VISIBLE;
+    return excess > 0 ? list.filter((n) => !n.action).slice(0, excess) : [];
+  }
+
+  private scheduleDismiss(id: number): void {
     this.timers.set(
       id,
       setTimeout(
@@ -88,8 +118,6 @@ export class NotificationService {
         NotificationService.DEFAULT_DURATION_MS
       )
     );
-
-    return id;
   }
 
   private clearTimer(id: number): void {
