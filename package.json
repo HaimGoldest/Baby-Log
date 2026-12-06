@@ -7,7 +7,8 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "firebase:emulators": "firebase emulators:start --import ./firebase-emulator-data --export-on-exit",
-    "lint": "ng lint"
+    "lint": "ng lint",
+    "icons:generate": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-pwa-icons.ps1"
   },
   "private": true,
   "dependencies": {
@@ -23,6 +24,7 @@
     "@angular/platform-browser": "^21.2.22",
     "@angular/platform-browser-dynamic": "^21.2.22",
     "@angular/router": "^21.2.22",
+    "@angular/service-worker": "^21.2.22",
     "@ngrx/signals": "^21.1.1",
     "firebase": "^12.4.0",
     "rxjs": "~7.8.0",
