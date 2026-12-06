@@ -33,7 +33,8 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  width: 68px;
+  /* The panel's grid column width (see BabyEventsPanelComponent). */
+  width: var(--panel-tile-width, 68px);
   padding: 4px 0;
   border: 0;
   border-radius: var(--mat-sys-corner-medium);
@@ -91,10 +92,6 @@
 
 /* MD and above */
 @media (min-width: 768px) {
-  .tile-button {
-    width: 88px;
-  }
-
   .tile {
     --category-icon-size: 72px;
   }

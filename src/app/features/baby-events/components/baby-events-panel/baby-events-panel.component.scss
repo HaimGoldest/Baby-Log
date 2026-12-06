@@ -1,7 +1,30 @@
-.panel {
+:host {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+}
+
+/* Fixed-width columns, as many as fit. The component reads the column count
+   back from the rendered grid to decide what two rows hold, so this rule is
+   the only place that sets it. auto-fit collapses the unused columns, so a
+   single short row stays centred. The tiles take their width from
+   --panel-tile-width. */
+.panel {
+  --panel-tile-width: 68px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, var(--panel-tile-width));
   justify-content: center;
-  align-items: flex-start;
+  align-items: start;
   gap: 8px 4px;
+}
+
+.panel-toggle {
+  align-self: center;
+  margin-block-start: 4px;
+}
+
+/* MD and above */
+@media (min-width: 768px) {
+  .panel {
+    --panel-tile-width: 88px;
+  }
 }

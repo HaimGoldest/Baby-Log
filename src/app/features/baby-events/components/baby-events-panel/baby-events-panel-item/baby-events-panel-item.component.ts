@@ -65,6 +65,12 @@ export class BabyEventsPanelItemComponent implements OnDestroy {
   public readonly activeCategoryId = input<string | null>(null);
   public filter = output<BabyEventCategory>();
 
+  /**
+   * Emitted once per event this tile creates, as soon as the write is issued
+   * rather than when it resolves: offline, it only resolves on reconnect.
+   */
+  public readonly logged = output<void>();
+
   public readonly strings = BabyEventsPanelItemStrings;
 
   public readonly comments = computed(
@@ -104,6 +110,8 @@ export class BabyEventsPanelItemComponent implements OnDestroy {
       createdBy: this.sessionStore.user().name,
       lastEditedBy: null,
     };
+
+    this.logged.emit();
 
     try {
       await this.babyEventsService.addEvent(newEvent);

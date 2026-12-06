@@ -2,10 +2,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
-import { ScrollingModule } from '@angular/cdk/scrolling';
+import {
+  CdkVirtualScrollViewport,
+  ScrollingModule,
+} from '@angular/cdk/scrolling';
 import { BabyEventsPanelComponent } from '../components/baby-events-panel/baby-events-panel.component';
 import { BabyEvent, BabyEventCategory } from '../../../models/baby.model';
 import { BabyEventsService } from '../services/baby-events.service';
@@ -35,6 +40,8 @@ export class BabyEventsComponent {
     null,
   );
 
+  private readonly viewport = viewChild(CdkVirtualScrollViewport);
+
   private readonly allEvents = this.babyEventsService.events;
   private readonly filteredEvents = computed(() =>
     this.allEvents().filter(
@@ -55,6 +62,20 @@ export class BabyEventsComponent {
   public readonly displayedEvents = computed(() =>
     this.filterMode() ? this.filteredEvents() : this.allEvents(),
   );
+
+  constructor() {
+    // The viewport re-measures itself only on window resize, but the category
+    // panel above it changes its height too, when it expands or collapses. A
+    // stale size renders too few cards and leaves a blank band at the bottom.
+    effect((onCleanup) => {
+      const viewport = this.viewport();
+      if (!viewport) return;
+
+      const observer = new ResizeObserver(() => viewport.checkViewportSize());
+      observer.observe(viewport.elementRef.nativeElement);
+      onCleanup(() => observer.disconnect());
+    });
+  }
 
   public trackByUid(_index: number, event: BabyEvent): string {
     return event.uid;
