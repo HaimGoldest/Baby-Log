@@ -20,10 +20,11 @@
 
 // Centred without transforms so it holds in RTL. Above page content but below
 // CDK overlays (z-index 1000), so dialogs and menus cover it. Colours come from
-// the FAB tokens in src/styles.scss.
+// the FAB tokens in src/styles.scss. The safe-area inset keeps it above the
+// home indicator when the app draws edge to edge.
 .fab {
   position: fixed;
-  inset-block-end: 16px;
+  inset-block-end: calc(16px + env(safe-area-inset-bottom, 0px));
   inset-inline: 0;
   z-index: 10;
   margin-inline: auto;

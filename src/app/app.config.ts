@@ -8,6 +8,7 @@ import { provideRouter } from '@angular/router';
 import { appRoutes } from './app.routes';
 import { environment } from '../environments/environment';
 import { ThemeService } from './core/services/theme.service';
+import { provideAppServiceWorker } from './core/pwa/provide-app-service-worker';
 import { provideFirebaseApp, initializeApp, getApp } from '@angular/fire/app';
 import { provideAuth, getAuth, connectAuthEmulator } from '@angular/fire/auth';
 import {
@@ -35,6 +36,9 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => {
       inject(ThemeService);
     }),
+
+    // Installable app: offline shell and update prompt (production builds).
+    provideAppServiceWorker(),
 
     // Material providers
     provideNativeDateAdapter(),

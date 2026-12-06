@@ -133,6 +133,11 @@ html {
 // `nordic` is also the fallback for a missing or unknown data-theme. The status
 // and category palette colours here are shared by every light theme; dark
 // redefines them.
+//
+// Its --app-surface and --app-bg are repeated as literals in
+// src/manifest.webmanifest (theme_color, background_color) and in the
+// theme-color meta of src/index.html, which cannot read tokens. Change them
+// together.
 :root,
 :root[data-theme='nordic'] {
   color-scheme: light;
@@ -499,9 +504,12 @@ html {
   box-sizing: border-box;
 }
 
+// overscroll-behavior: no pull-to-refresh or rubber-band bounce. The feed is
+// live-synced, so a stray downward swipe should never reload the app.
 html,
 body {
   height: 100%;
+  overscroll-behavior-y: none;
 }
 
 body {

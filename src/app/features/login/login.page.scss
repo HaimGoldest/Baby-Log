@@ -30,25 +30,16 @@
   text-align: center;
 }
 
-.logo-badge {
-  display: grid;
-  place-items: center;
-  width: 88px;
-  height: 88px;
-  margin-block-end: 16px;
-  border-radius: 50%;
-  background-color: var(--app-primary-container);
-}
-
-.logo {
-  width: 56px;
-  height: 56px;
-}
-
-.app-name {
-  margin: 0 0 4px;
-  color: var(--app-primary);
-  font: var(--mat-sys-title-medium);
+// The logo is a full-bleed tile, rounded like an app icon. The hairline keeps
+// its edge defined on dark surfaces, where the shadow barely shows.
+.brand-logo {
+  display: block;
+  width: min(240px, 100%);
+  height: auto;
+  margin-block-end: 20px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mat-sys-corner-extra-large);
+  box-shadow: var(--app-shadow-card);
 }
 
 .title {

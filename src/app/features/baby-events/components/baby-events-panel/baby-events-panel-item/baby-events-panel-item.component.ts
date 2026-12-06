@@ -17,6 +17,7 @@ import { SessionStore } from '../../../../../core/stores/session/session.store';
 import { NotificationService } from '../../../../../core/services/notification.service';
 import NotificationStrings from '../../../../../shared/strings/notification.strings';
 import { LongPressDirective } from '../../../../../shared/directives/long-press.directive';
+import { hapticTap } from '../../../../../shared/utils/haptics';
 import { CategoryIconComponent } from '../../../../../shared/components/category-icon/category-icon.component';
 import { BabyEventCategoryView } from '../../../pages/baby-events.vm';
 import BabyEventsPanelItemStrings from './baby-events-panel-item.strings';
@@ -101,6 +102,7 @@ export class BabyEventsPanelItemComponent implements OnDestroy {
       return;
     }
     this.lastAddAt = now;
+    hapticTap();
 
     const newEvent: BabyEvent = {
       uid: 'new',

@@ -1,9 +1,24 @@
+// The app draws edge to edge (viewport-fit=cover), so the shell keeps its
+// content inside the safe area. The inline padding is symmetric (the larger
+// side inset on both sides, for a landscape notch), which keeps it free of
+// left/right properties and correct in RTL.
 :host {
   display: flex;
   flex-direction: column;
   height: 100%;
+  padding-inline: max(
+    env(safe-area-inset-left, 0px),
+    env(safe-area-inset-right, 0px)
+  );
 }
 
+// Zero with the `default` iOS status-bar style; a guard if the page is ever
+// laid out beneath the status bar.
+header {
+  padding-block-start: env(safe-area-inset-top, 0px);
+}
+
+// The bottom inset clears the iOS home indicator and Android's gesture bar.
 main {
   flex: 1;
   display: flex;
@@ -11,4 +26,5 @@ main {
   min-height: 0;
   overflow: hidden;
   padding: 10px;
+  padding-block-end: calc(10px + env(safe-area-inset-bottom, 0px));
 }

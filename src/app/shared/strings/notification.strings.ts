@@ -32,4 +32,13 @@ export default class NotificationStrings {
     'שמירת ההעדפות נכשלה. נסו שוב.';
 
   public static readonly DELETE_BABY_FAILED = 'מחיקת התינוק נכשלה. נסו שוב.';
+
+  public static readonly CLOSE = 'סגירה';
+  public static readonly RELOAD = 'רענון';
+
+  public static readonly UPDATE_READY_TITLE = 'גרסה חדשה זמינה';
+  public static readonly UPDATE_READY = 'רעננו כדי לעבור לגרסה החדשה.';
+  public static readonly RELOAD_REQUIRED_TITLE = 'נדרש רענון';
+  public static readonly RELOAD_REQUIRED =
+    'רעננו כדי שהאפליקציה תמשיך לעבוד כרגיל.';
 }

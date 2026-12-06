@@ -1,9 +1,33 @@
 @if (notifications().length > 0) {
 <div class="notification-host" role="status" aria-live="polite">
   @for (notification of notifications(); track notification.id) {
+  @if (notification.action; as action) {
+  <!-- A prompt holds buttons of its own, so it is a plain container rather
+       than a button, and only its buttons close it. -->
+  <div class="notification-item">
+    <app-alert-message
+      [type]="notification.type"
+      [title]="notification.title"
+      [message]="notification.message"
+    >
+      <div class="notification-actions">
+        <button mat-button type="button" (click)="dismiss(notification.id)">
+          {{ strings.CLOSE }}
+        </button>
+        <button
+          mat-flat-button
+          type="button"
+          (click)="runAction(notification.id)"
+        >
+          {{ action.label }}
+        </button>
+      </div>
+    </app-alert-message>
+  </div>
+  } @else {
   <button
     type="button"
-    class="notification-item"
+    class="notification-item notification-dismiss"
     (click)="dismiss(notification.id)"
   >
     <app-alert-message
@@ -12,6 +36,7 @@
       [message]="notification.message"
     ></app-alert-message>
   </button>
+  }
   }
 </div>
 }

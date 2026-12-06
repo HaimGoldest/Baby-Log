@@ -7,7 +7,8 @@ export type AlertType = 'success' | 'error' | 'info' | 'warning';
 /**
  * A tonal status card. Inline it sits flat; a container can raise it by setting
  * `--alert-elevation` (a box-shadow) on this element, as the notification host
- * does for toasts.
+ * does for toasts. Projected content (such as a toast's buttons) follows the
+ * message.
  */
 @Component({
   selector: 'app-alert-message',

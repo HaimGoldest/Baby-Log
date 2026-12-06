@@ -7,6 +7,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { hapticTap } from '../utils/haptics';
 
 /**
  * Emits `longPress` when a pointer is held still on the host, and immediately
@@ -109,14 +110,19 @@ export class LongPressDirective implements OnDestroy {
     // whichever wins, the gesture only ever emits once.
     if (this.firedThisGesture) return;
 
-    this.firedThisGesture = true;
-    this.longPress.emit();
+    this.emitLongPress();
   }
 
   private fire(): void {
     this.cancelPress();
-    this.firedThisGesture = true;
     this.armClickSuppressor();
+    this.emitLongPress();
+  }
+
+  /** The one place a gesture becomes a long press, with a haptic tick. */
+  private emitLongPress(): void {
+    this.firedThisGesture = true;
+    hapticTap();
     this.longPress.emit();
   }
 

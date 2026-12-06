@@ -7,6 +7,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { Meta } from '@angular/platform-browser';
 import { SessionStore } from '../stores/session/session.store';
 import {
   AppThemeId,
@@ -29,6 +30,11 @@ import {
  * An inline script in `src/index.html` applies the cached theme before the
  * first paint. This service, created by an app initializer, then takes over:
  * it validates that value and keeps the copies in sync from then on.
+ *
+ * It also keeps `<meta name="theme-color">`, which colours the phone's status
+ * bar and an installed app's title bar, matched to whatever sits under it: the
+ * toolbar while signed in, the page background on the login page. Previews
+ * included, so the status bar previews along with the theme.
  */
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
@@ -36,6 +42,7 @@ export class ThemeService {
   private static readonly STORAGE_KEY = 'baby-log.theme';
 
   private readonly document = inject(DOCUMENT);
+  private readonly meta = inject(Meta);
   private readonly sessionStore = inject(SessionStore);
 
   private readonly _savedTheme = signal<AppThemeId>(this.readCachedTheme());
@@ -56,10 +63,17 @@ export class ThemeService {
     () => this.sessionStore.user()?.theme,
   );
 
+  /** The token painted behind the status bar: the toolbar's, while it shows. */
+  private readonly statusBarToken = computed(() =>
+    this.sessionStore.isLoggedIn() ? '--app-surface' : '--app-bg',
+  );
+
   constructor() {
     // Applied here rather than from an effect: effects first run during change
     // detection, after the shell has already rendered once.
     this.render();
+    this.resyncStatusBarOnLoad();
+    this.followStatusBarToken();
 
     effect(() => {
       const uid = this.uid();
@@ -127,6 +141,42 @@ export class ThemeService {
 
   private render(): void {
     this.document.documentElement.dataset['theme'] = this.theme();
+    this.syncStatusBar();
+  }
+
+  /**
+   * Sets the theme-color to the colour behind the status bar, read from the
+   * computed token so that the colours stay defined only in `styles.scss`.
+   */
+  private syncStatusBar(): void {
+    const view = this.document.defaultView;
+    if (!view) return;
+
+    const color = view
+      .getComputedStyle(this.document.documentElement)
+      .getPropertyValue(this.statusBarToken())
+      .trim();
+    if (color) this.meta.updateTag({ name: 'theme-color', content: color });
+  }
+
+  /** Signing in or out shows or hides the toolbar the status bar matches. */
+  private followStatusBarToken(): void {
+    effect(() => {
+      this.statusBarToken();
+      untracked(() => this.syncStatusBar());
+    });
+  }
+
+  /**
+   * Production builds inline the critical CSS and load the full stylesheet
+   * without blocking, so at boot the active theme's tokens may not be
+   * defined yet. Syncing once more after the page has loaded corrects that.
+   */
+  private resyncStatusBarOnLoad(): void {
+    const view = this.document.defaultView;
+    if (!view || this.document.readyState === 'complete') return;
+
+    view.addEventListener('load', () => this.syncStatusBar(), { once: true });
   }
 
   private readCachedTheme(): AppThemeId {
