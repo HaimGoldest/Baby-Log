@@ -3,6 +3,7 @@
   src/assets/icons/ and the browser-tab src/favicon.ico.
 
   Usage (from the repository root, Windows PowerShell 5.1):
+    npm run icons:generate                                   # from assets-source/logo.jpeg
     npm run icons:generate -- -Source C:\path\to\logo.png
     npm run icons:generate -- -Source C:\path\to\logo.png -MaskableScale 0.8
 
@@ -29,7 +30,7 @@
   Uses System.Drawing, which ships with Windows.
 #>
 param(
-  [string]$Source = '',
+  [string]$Source = 'assets-source/logo.jpeg',
   [string]$OutDir = 'src/assets/icons',
   [string]$Favicon = 'src/favicon.ico',
   [ValidateRange(0.5, 1.0)]
@@ -39,10 +40,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-
-if (-not $Source) {
-  throw 'Pass the image to generate from: npm run icons:generate -- -Source C:\path\to\logo.png'
-}
 
 $FaviconSizes = @(16, 32, 48)
 $Transparent = [System.Drawing.Color]::Transparent

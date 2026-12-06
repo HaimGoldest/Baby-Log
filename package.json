@@ -8,7 +8,8 @@
     "watch": "ng build --watch --configuration development",
     "firebase:emulators": "firebase emulators:start --import ./firebase-emulator-data --export-on-exit",
     "lint": "ng lint",
-    "icons:generate": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-pwa-icons.ps1"
+    "icons:generate": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-pwa-icons.ps1",
+    "images:generate": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-brand-images.ps1"
   },
   "private": true,
   "dependencies": {

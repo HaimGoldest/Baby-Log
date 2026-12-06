@@ -25,6 +25,38 @@
     <!-- `default` keeps the page below the iOS status bar, so the toolbar
          needs no top inset of its own. -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- Search results and link previews (WhatsApp, Facebook, X, Telegram).
+         Crawlers read these tags without running the app, so the text lives
+         here rather than in a strings file: keep the description in step with
+         manifest.webmanifest. Preview URLs must be absolute; they name the
+         production site, so links from other hosts preview it too. The image
+         and its size come from `npm run images:generate`. -->
+    <meta
+      name="description"
+      content="מעקב אחר האכלות, שינה, חיתולים, גדילה ואבני דרך של התינוק."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BabyLog" />
+    <meta property="og:locale" content="he_IL" />
+    <meta property="og:url" content="https://baby-log-management.web.app/" />
+    <meta property="og:title" content="BabyLog" />
+    <meta
+      property="og:description"
+      content="מעקב אחר האכלות, שינה, חיתולים, גדילה ואבני דרך של התינוק."
+    />
+    <meta
+      property="og:image"
+      content="https://baby-log-management.web.app/assets/social/og-image.jpg"
+    />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="הלוגו של BabyLog: תינוק כותב ביומן פתוח"
+    />
+    <!-- X reads the title, description and image from the og: tags above. -->
+    <meta name="twitter:card" content="summary_large_image" />
     <!-- Applies the cached theme before the first paint, so a dark-theme user
          never sees the light default flash while the app loads. The key must
          match ThemeService.STORAGE_KEY. An unknown value matches no

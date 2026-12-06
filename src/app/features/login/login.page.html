@@ -1,9 +1,14 @@
 <div class="login">
   <section class="login-card">
-    <div class="logo-badge">
-      <img class="logo" src="favicon.ico" alt="" />
-    </div>
-    <p class="app-name">{{ strings.APP_NAME }}</p>
+    <!-- The logo carries the app's name, so it is the name's only copy here. -->
+    <img
+      class="brand-logo"
+      src="assets/images/login-logo.webp"
+      width="240"
+      height="240"
+      fetchpriority="high"
+      [alt]="strings.APP_NAME"
+    />
     <h1 class="title">{{ strings.WELCOME }}</h1>
     <p class="subtitle">{{ strings.SUBTITLE }}</p>
 
