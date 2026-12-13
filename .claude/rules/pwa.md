@@ -1,0 +1,27 @@
+---
+paths:
+  - "ngsw-config.json"
+  - "src/app/core/pwa/**"
+  - "src/manifest.webmanifest"
+  - "src/index.html"
+  - "firebase.json"
+  - "scripts/**"
+  - "assets-source/**"
+---
+
+# PWA, service worker and hosting
+
+- `src/app/core/pwa/provide-app-service-worker.ts` registers the service worker only in production builds (`!isDevMode()`, `registerWhenStable:30000`). `ng serve` never runs it, so check PWA behaviour on a production build served by the hosting emulator.
+- `AppUpdateService` (`core/pwa/app-update.service.ts`) watches version events, checks again when the app resumes, and asks for a reload through `NotificationService.prompt`. It also prompts when the worker reports an unrecoverable state.
+- In `ngsw-config.json`, the app shell and bundles prefetch, `/assets/images/**` prefetch, and Google Fonts load lazily. `navigationUrls` excludes `/__/auth/**`, Firebase's auth handler; keep that exclusion.
+- Cache headers in `firebase.json`:
+  - `no-cache` for SPA routes, `index.html`, `manifest.webmanifest`, `ngsw.json` and the worker scripts;
+  - `public, max-age=31536000, immutable` for the hashed `main|polyfills|chunk|styles-*.js/css` bundles.
+
+  Header rules match the request path **before** rewrites, which is why SPA routes need their own `^/([^.]*|…)$` pattern. A new unhashed file served from the root needs its own `no-cache` entry.
+- `src/index.html` has an inline script that applies the cached theme before the first paint. It reads the localStorage key `baby-log.theme`, which must equal `ThemeService.STORAGE_KEY`, so change both together.
+- Production builds inline the Google Fonts CSS into `index.html`; at runtime only `fonts.gstatic.com` files load.
+- Icons and brand images are generated, never edited by hand. Run these from PowerShell:
+  - `npm run icons:generate` builds the icons in `src/assets/icons/` and `src/favicon.ico` from `assets-source/logo.jpeg`;
+  - `npm run images:generate` builds the login logo and link-preview image from `assets-source/logo-with-text.jpeg`.
+- `src/manifest.webmanifest` holds the installed app's name, colours and icons.

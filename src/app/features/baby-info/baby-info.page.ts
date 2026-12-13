@@ -1,4 +1,10 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { Clipboard } from '@angular/cdk/clipboard';
@@ -32,6 +38,7 @@ export interface MeasurementSummary {
   selector: 'app-baby-info',
   templateUrl: './baby-info.page.html',
   styleUrls: ['./baby-info.page.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BabyInfoPage {
   private appService = inject(AppService);

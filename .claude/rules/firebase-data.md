@@ -1,0 +1,69 @@
+---
+paths:
+  - "src/app/core/firebase/**"
+  - "src/app/core/stores/**"
+  - "src/app/core/services/**"
+  - "src/app/core/guards/**"
+  - "src/app/core/user/**"
+  - "src/app/core/default-data/**"
+  - "src/app/models/**"
+  - "src/app/features/**/services/**"
+  - "src/app/app.config.ts"
+  - "src/environments/**"
+  - "firebase.json"
+  - "firestore.rules"
+  - "storage.rules"
+---
+
+# Firebase data layer
+
+Use the modular SDK through `@angular/fire`. Initialisation (Firebase app, Auth, Firestore, Storage, emulator connections) lives only in `src/app/app.config.ts`.
+
+## Data model
+
+- There are two collections. `users/{uid}` holds a `User` (profile, `babiesUids`, `eventFavorites`, `theme`, `categoryColors`), and `babies/{babyUid}` holds a `Baby`. Baby images are in Storage at `baby_images/{babyUid}`.
+- **A baby is one document**, and its lists are arrays on it: `eventsData`, `measurementsData` and `milestonesData`. Fields added after launch are optional (`milestonesData?`, `theme?`, `categoryColors?`), so read them with `?? []` or a default.
+- Several users can share a baby through `Baby.usersUids`. A baby is deleted only when its last user removes it (`BabiesStore.deleteBaby`).
+- Collection names are constants on the gateway services (`UserService.usersCollection`, `BabiesService.babiesCollection`). Reuse them; never retype the string.
+- The event category catalogue is `core/default-data/baby-event-categories-data.ts`, and per-category limits are in `baby-event-limits.ts`.
+
+## Layers
+
+| Layer | Files | Responsibility |
+|---|---|---|
+| SDK wrappers | `core/firebase/fire-store-helper.service.ts`, `fire-storage-helper.service.ts` | The only code that calls Firestore or Storage functions. One-off operations return a `Promise` that surfaces failures; only `watch()` returns an `Observable`. Timestamps come back as `Date`. |
+| Gateways | `core/services/user.service.ts`, `babies.service.ts`, `auth.service.ts` | Stateless CRUD over one collection or API. No state and no lifecycle decisions. |
+| Stores | `core/stores/session/`, `core/stores/babies/` (`@ngrx/signals`) | Own app state and lifecycle: auth → user → selected baby, with live listeners through `rxMethod` + `switchMap` so a stale listener never stays attached. |
+| Feature services | `features/*/services/*.service.ts` | Expose the selected baby's lists as `computed` signals, and perform the list writes below. |
+| Components | | Call feature services and stores. Never import from `@angular/fire` or `firebase/*`. |
+
+## Writing to a baby's lists
+
+`BabyEventsService`, `BabyMeasurementsService` and `MilestonesService` all follow one recipe. Copy it for a new list.
+
+- Declare `private readonly xField = 'xData' as const;` and expose a `computed` list sorted newest first (copy the array before `sort()`).
+- New item ids come from `FireStoreHelperService.generateUid()`.
+- **Add** with `addToArray` (`arrayUnion`): it shows in the local cache at once, is queued while offline, and never overwrites a concurrent writer. Track it as `syncing`.
+- **Edit or delete** with `mutateArray`, a transaction. It needs the server and is never queued; when the browser is offline it throws `OfflineError` up front. Track it as `saving`, with a `landed` predicate so the mark holds until the listener delivers the result. The calling component catches the error and shows `NotificationStrings.CONNECTION_REQUIRED` for `OfflineError`, or the specific failure text otherwise, through `NotificationService`.
+- Track every write with `PendingWrites`, declared as a service field after the list it observes and keyed by item `uid`. Never keep that state on the component: virtual-scroll rows are recycled. Components read `pendingKind(uid)`.
+- Never read an array, change it on the client and write it back whole: concurrent writers would lose updates.
+
+## Auth and session
+
+- Sign-in is Google popup only (`AuthService.signInWithGoogle`). `AuthService` is stateless; `SessionStore` is the single source of truth for the signed-in user (`user`, `isLoggedIn`, `status`).
+- `SessionStore.connectAuth` serialises auth changes with `concatMap`. On sign-in it reconciles the profile (`core/user/user-reconciler.ts`), saves it if needed, starts the user listener, selects the first baby, and only then sets `status: 'ready'`, which is what the shell navigates on.
+- Never assume a user is available synchronously. Read `store.user()` and throw or return when it is null, as the store methods do.
+- The preferences page saves theme, favourites and category colours in one write, `SessionStore.updatePreferences()`.
+- Handle missing documents explicitly (a gateway `get` resolves `null`) and surface permission or network failures to the user through `NotificationService`.
+
+## Environments and emulators
+
+- `ng serve` uses `environment.development.ts` (`useFirebaseEmulators: true`): Auth on :9099, Firestore on :8080, Storage on :9199, and the emulator UI on :4000. Production builds use the live project `baby-log-management`.
+- Firestore uses a persistent IndexedDB cache with multi-tab support, so writes queued offline survive a reload.
+- `npm run firebase:emulators` imports `./firebase-emulator-data` and **exports on exit, overwriting it**. For throwaway test writes, start the emulators without `--export-on-exit` (see the `run-app` skill).
+- The Firebase web config in `src/environments/` is public by design. Never add real secrets there.
+
+## Security rules and hosting
+
+- Security rules are handled separately: **do not edit `firestore.rules` or `storage.rules` unless explicitly asked.** When asked, use the `firebase-firestore-standard` skill.
+- `firebase.json` serves `dist/baby-log/browser` with an SPA rewrite to `/index.html`; its cache headers are described in `pwa.md`. Explain the effect of any hosting change before making it.

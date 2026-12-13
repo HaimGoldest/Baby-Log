@@ -21,7 +21,7 @@ The app allows you to effortlessly keep track of all activities and events relat
 
 ## Installation On Local Machine
 
-To install Baby-Log, follow these steps:
+Requirements: Node.js 22+, the [Firebase CLI](https://firebase.google.com/docs/cli) and a Java runtime (JDK 21+) for the Firebase emulators.
 
 1. Navigate in Console/CMD to the desired location and clone the repository:
 
@@ -41,17 +41,37 @@ cd baby-log
 npm install
 ```
 
-4. Build and Run the Application Locally:
+4. Run the application against the local Firebase emulators:
 
 ```bash
-npm start
+npm run start:with-emulators
 ```
 
-5. Navigate your browser to the local address you received in the previous step, for example:
+This starts the Auth, Firestore, Storage and Hosting emulators (emulator UI on `http://127.0.0.1:4000`) and the dev server on `http://localhost:4200/`. The development build always talks to the emulators, never to the live project.
+
+## Development
+
+| Command | What it does |
+| --- | --- |
+| `npm start` | Dev server only, on `http://localhost:4200/` |
+| `npm run start:with-emulators` | Emulators and dev server together |
+| `npm run firebase:emulators` | Emulators only; imports `./firebase-emulator-data` and saves back to it on exit |
+| `npm run lint` | ESLint over `src/**/*.ts` and `src/**/*.html` |
+| `npm run build` | Production build to `dist/baby-log/browser`, including the service worker |
+| `npm run icons:generate` | Regenerates the PWA icons and favicon from `assets-source/logo.jpeg` (Windows PowerShell) |
+| `npm run images:generate` | Regenerates the login logo and link-preview image from `assets-source/logo-with-text.jpeg` (Windows PowerShell) |
+
+Before opening a pull request, make sure these all pass with 0 errors:
 
 ```bash
-http://localhost:4200/
+npx tsc -p tsconfig.app.json --noEmit
+npm run lint
+npm run build
 ```
+
+Merges to `main` deploy to Firebase Hosting through GitHub Actions, and pull requests get a preview channel.
+
+Guidance for Claude Code lives in `CLAUDE.md`, `.claude/rules/`, `.claude/skills/` and `.claude/settings.json` (permissions and edit hooks).
 
 ## Contributing
 
