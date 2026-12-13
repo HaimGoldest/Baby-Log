@@ -50,6 +50,10 @@ firebase-emulator-data/
 .DS_Store
 Thumbs.db
 
+# Claude Code personal overrides (shared config lives in .claude/settings.json)
+.claude/settings.local.json
+CLAUDE.local.md
+
 # Firebase emulator logs
 firebase-debug.log
 firestore-debug.log
