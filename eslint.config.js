@@ -51,6 +51,7 @@ module.exports = defineConfig([
       ],
       "@angular-eslint/prefer-signals": "error",
       "@angular-eslint/prefer-output-emitter-ref": "error",
+      "@angular-eslint/prefer-on-push-component-change-detection": "error",
     },
   },
   {
