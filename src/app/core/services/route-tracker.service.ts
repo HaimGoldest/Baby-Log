@@ -1,5 +1,5 @@
 import { Injectable, Signal, signal, computed, inject } from '@angular/core';
-import { Router, NavigationEnd } from '@angular/router';
+import { Router, NavigationEnd, PRIMARY_OUTLET } from '@angular/router';
 import { filter } from 'rxjs';
 import { AppRoute } from '../../enums/app-route.enum';
 
@@ -13,12 +13,7 @@ export class RouteTrackerService {
     this.router.events
       .pipe(filter((event) => event instanceof NavigationEnd))
       .subscribe((event: NavigationEnd) => {
-        const cleanPath = event.urlAfterRedirects.replace(/^\/+/, '');
-        if (this.isAppRoute(cleanPath)) {
-          this._currentRoute.set(cleanPath);
-        } else {
-          this._currentRoute.set('');
-        }
+        this._currentRoute.set(this.appRouteOf(event.urlAfterRedirects) ?? '');
       });
   }
 
@@ -27,6 +22,19 @@ export class RouteTrackerService {
    */
   public isCurrentRoute(route: AppRoute): Signal<boolean> {
     return computed(() => this.currentRoute() === route);
+  }
+
+  /**
+   * Resolves the app route a URL points at. The query string and fragment are
+   * ignored, so `/milestones?tab=1` still resolves to `AppRoute.Milestones`.
+   * @param url A serialized in-app URL. A malformed one parses as `/`.
+   * @returns The route, or null when the path is not a single-segment app route.
+   */
+  public appRouteOf(url: string): AppRoute | null {
+    const segments =
+      this.router.parseUrl(url).root.children[PRIMARY_OUTLET]?.segments ?? [];
+    const path = segments.length === 1 ? segments[0].path : '';
+    return this.isAppRoute(path) ? path : null;
   }
 
   /**

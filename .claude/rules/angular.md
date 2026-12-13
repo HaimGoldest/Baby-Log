@@ -67,8 +67,9 @@ export default class GrowthTrackingStrings {
 
 ## Routing and pages
 
-- Routes live in `app.routes.ts`, keyed by the `AppRoute` enum, and every route except `loading` has `canActivate: [appGuard]`. Login, loading and the home page (`baby-events`) load eagerly; every other page is lazy with `loadComponent`.
-- `appGuard` sends a signed-out user to `loading`, a user without a baby to `add-baby`, and a user without favourites from `baby-events` to `preferences`. So a deep link waits on `loading` until the session is ready.
+- Routes live in `app.routes.ts`, keyed by the `AppRoute` enum, and every route except `loading` has `canActivate: [appGuard]`; `loading` has `loadingGuard`, which moves a settled session on (a signed-out user to `login`, a signed-in one to the pending URL or `baby-events`), so Back never strands anyone there. Login, loading and the home page (`baby-events`) load eagerly; every other page is lazy with `loadComponent`.
+- `appGuard` sends a user who is not signed in to `loading` while the session starts, or straight to `login` once it is `signed-out`, a user without a baby to `add-baby`, and a user without favourites from `baby-events` to `preferences`. It matches pages by `route.routeConfig.path`, so query strings don't affect the rules.
+- A deep link survives sign-in: `appGuard` hands the turned-away URL to `PendingRouteService`, and `AppComponent` resumes it when the session is ready, or opens `baby-events` when it is missing or not a valid in-app route (`loading` and `login` never are). Both of the shell's session navigations (to that page on `ready`, to `login` on `signed-out`) use `replaceUrl`, so waiting pages don't stay in the history.
 - `AppComponent` navigates when `SessionStore.status` changes. Stores never navigate.
 - **To add a page:**
   1. Add an `AppRoute` member.

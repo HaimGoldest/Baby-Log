@@ -22,6 +22,7 @@
             "assets": [
               "src/favicon.ico",
               "src/manifest.webmanifest",
+              "src/robots.txt",
               "src/assets"
             ],
             "styles": [
