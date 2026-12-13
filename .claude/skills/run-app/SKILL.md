@@ -63,7 +63,7 @@ The helpers are `goto`, `click`, `rightClick`, `eval`, `waitFor`, `setViewport`,
 
 ## Gotchas
 
-- **Deep links bounce.** `appGuard` sends a deep link to `/loading` until the session is ready, so always open `/` first, then navigate with `goto` (`history.pushState` plus a `popstate` event).
+- **Deep links wait on `/loading`.** `appGuard` holds a deep link on `/loading` until the session is ready, and the app then resumes it. The script opens `/` once and reaches later pages with `goto` (`history.pushState` plus a `popstate` event), which skips that wait.
 - **Long-press menus.** Emulated touch fires a synthetic `click` right after a long-press `touchEnd`. It lands on the `mat-menu` backdrop and closes the menu; real devices don't do this. Open those menus with `rightClick` (a `contextmenu` event, which `LongPressDirective` also handles).
 - **How sign-in works,** in case you need to adapt it. The app signs in with `signInWithPopup`, which can't run headless, and `signInWithCredential` is tree-shaken out of the dev bundle. So the script:
   1. posts a fake Google id_token to the emulator's REST `accounts:signInWithIdp`;

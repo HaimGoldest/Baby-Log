@@ -15,7 +15,7 @@ paths:
 - `AppUpdateService` (`core/pwa/app-update.service.ts`) watches version events, checks again when the app resumes, and asks for a reload through `NotificationService.prompt`. It also prompts when the worker reports an unrecoverable state.
 - In `ngsw-config.json`, the app shell and bundles prefetch, `/assets/images/**` prefetch, and Google Fonts load lazily. `navigationUrls` excludes `/__/auth/**`, Firebase's auth handler; keep that exclusion.
 - Cache headers in `firebase.json`:
-  - `no-cache` for SPA routes, `index.html`, `manifest.webmanifest`, `ngsw.json` and the worker scripts;
+  - `no-cache` for SPA routes, `index.html`, `manifest.webmanifest`, `robots.txt`, `ngsw.json` and the worker scripts;
   - `public, max-age=31536000, immutable` for the hashed `main|polyfills|chunk|styles-*.js/css` bundles.
 
   Header rules match the request path **before** rewrites, which is why SPA routes need their own `^/([^.]*|…)$` pattern. A new unhashed file served from the root needs its own `no-cache` entry.
