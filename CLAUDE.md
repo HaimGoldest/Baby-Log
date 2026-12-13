@@ -59,7 +59,8 @@ Data flows one way: Firebase SDK → `FireStoreHelperService` → stateless gate
 - A `CLAUDE.md` inside a feature folder holds an invariant owned by that feature (currently `src/app/features/baby-events/`).
 - Skills:
   - `run-app`: start the app on the emulators and drive it signed in, for UI checks and screenshots;
-  - `firebase-firestore-standard`: Firestore SDK, security rules, indexes.
+  - `firebase-firestore-standard`: Firestore SDK, security rules, indexes;
+  - `code-review`: a read-only review of the working tree or branch against these rules before merging (run it yourself with `/code-review`; Claude doesn't start it).
 - Hooks run on every edit: `check-scss` checks component SCSS against the token and RTL rules, and `lint-file` runs ESLint on `.ts`/`.html`. Fix what they report before moving on.
 
 ## Working style
