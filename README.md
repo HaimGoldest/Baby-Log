@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://baby-log-management.web.app">
-    <img src="src/favicon.ico" alt="Baby-Log image">
+  <img src="assets-source/logo-with-text.jpeg" alt="Baby-Log image">
   </a>
 </p>
 
