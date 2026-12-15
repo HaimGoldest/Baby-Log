@@ -161,6 +161,104 @@
   font: var(--mat-sys-body-small);
 }
 
+// Users linked to the baby ----------------------------------------------------
+
+.members-title {
+  margin: 0;
+  padding: 14px 16px;
+  color: var(--app-text-primary);
+  font: var(--mat-sys-title-medium);
+}
+
+.members-count {
+  color: var(--app-text-secondary);
+}
+
+.members {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding-block: 10px;
+  padding-inline: 16px;
+  border-block-start: 1px solid var(--app-border);
+}
+
+.member-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.member-avatar-placeholder {
+  display: grid;
+  place-items: center;
+  background-color: var(--app-primary-container);
+  color: var(--app-on-primary-container);
+  font: var(--mat-sys-title-medium);
+}
+
+// Lines hug the start edge instead of stretching, so the LTR email still sits
+// on the right; max-width lets long names and emails truncate.
+.member-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.member-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  color: var(--app-text-primary);
+  font: var(--mat-sys-body-large);
+}
+
+.member-name-text,
+.member-email {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.member-me {
+  flex: none;
+  color: var(--app-text-muted);
+  font: var(--mat-sys-label-medium);
+}
+
+.member-email {
+  color: var(--app-text-secondary);
+  font: var(--mat-sys-body-small);
+}
+
+.member-status {
+  color: var(--app-text-secondary);
+  font: var(--mat-sys-body-medium);
+}
+
+.members-hint {
+  margin: 0;
+  padding: 12px 16px;
+  border-block-start: 1px solid var(--app-border);
+  color: var(--app-text-muted);
+  font: var(--mat-sys-body-small);
+}
+
 // Colours come from .app-danger-action (src/styles.scss).
 .delete-button {
   align-self: stretch;

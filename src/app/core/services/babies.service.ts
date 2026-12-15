@@ -11,6 +11,7 @@ import { FireStorageHelperService } from '../firebase/fire-storage-helper.servic
 @Injectable({ providedIn: 'root' })
 export class BabiesService {
   private imagesRootPath = 'baby_images';
+  private readonly usersField = 'usersUids' as const;
   private firestoreHelper = inject(FireStoreHelperService);
   private fireStorageHelper = inject(FireStorageHelperService);
 
@@ -33,6 +34,32 @@ export class BabiesService {
       this.babiesCollection,
       babyUid,
       changes,
+    );
+  }
+
+  /**
+   * Links a user to the baby with `arrayUnion`, so users joining at the same
+   * time cannot drop each other from `usersUids`.
+   */
+  public addUser(babyUid: string, userUid: string): Promise<void> {
+    return this.firestoreHelper.addToArray<Baby>(
+      this.babiesCollection,
+      babyUid,
+      this.usersField,
+      userUid,
+    );
+  }
+
+  /**
+   * Unlinks a user from the baby with `arrayRemove`, so a user joining or
+   * leaving at the same time is not reverted.
+   */
+  public removeUser(babyUid: string, userUid: string): Promise<void> {
+    return this.firestoreHelper.removeFromArray<Baby>(
+      this.babiesCollection,
+      babyUid,
+      this.usersField,
+      userUid,
     );
   }
 

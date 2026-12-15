@@ -16,6 +16,14 @@ export default class BabyInfoStrings {
 
   public static readonly DELETE_BABY = 'מחיקת תינוק';
 
+  // Users linked to the baby (see BabyMembersService).
+  public static readonly MEMBERS_TITLE = 'משתמשים עם גישה';
+  public static readonly ME = '(אני)';
+  public static readonly MEMBER_LOADING = 'בטעינה…';
+  public static readonly MEMBER_UNAVAILABLE = 'פרטי המשתמש אינם זמינים';
+  public static readonly MEMBERS_SOLO_HINT =
+    'שתפו את קוד התינוק כדי לצרף בני משפחה';
+
   // Latest-measurements summary.
   public static readonly WEIGHT = 'משקל';
   public static readonly HEIGHT = 'גובה';

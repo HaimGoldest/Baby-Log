@@ -42,7 +42,7 @@ core/      app-wide singletons: firebase/ (FireStoreHelperService, PendingWrites
            BabiesStore), services/ (stateless Firebase gateways, Theme, Notification), guards/, pwa/,
            theme/, default-data/ (category catalogue), user/
 features/  baby-events, growth-tracking, milestones (each with pages/, components/, services/);
-           add-baby, baby-info, login, navbar (flat)
+           baby-info (page files at the root, plus services/); add-baby, login, navbar (flat)
 shared/    reusable components, directives, strings, utils
 models/    Firestore document types (Baby, User)      enums/  AppRoute, Gender
 ```

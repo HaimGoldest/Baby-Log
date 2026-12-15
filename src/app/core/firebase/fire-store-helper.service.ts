@@ -16,6 +16,7 @@ import {
   onSnapshot,
   runTransaction,
   arrayUnion,
+  arrayRemove,
   DocumentReference,
   CollectionReference,
   DocumentData,
@@ -289,6 +290,43 @@ export class FireStoreHelperService {
       } catch (err) {
         console.error(
           `[FireStoreHelperService] failed to append to ${collectionName}/${uid}.${field}`,
+          err
+        );
+        throw err;
+      }
+    });
+  }
+
+  /**
+   * Atomically remove every element equal to one of `items` from an array
+   * field.
+   *
+   * Uses Firestore's `arrayRemove`, the counterpart of `addToArray`: the
+   * client never rewrites the whole array, so a concurrent change to other
+   * elements is kept, and the write is still queued locally while offline.
+   * Elements are matched by value, which suits primitives such as uids; to
+   * remove or edit an object element, use `mutateArray`.
+   *
+   * @param collectionName Firestore collection path.
+   * @param uid Document ID.
+   * @param field Name of the array field on the document.
+   * @param items Items to remove.
+   * @returns A Promise that resolves once the update is acknowledged.
+   */
+  public removeFromArray<T>(
+    collectionName: string,
+    uid: string,
+    field: keyof T & string,
+    ...items: unknown[]
+  ): Promise<void> {
+    this.assertUid(collectionName, uid);
+    return runInInjectionContext(this.env, async () => {
+      const refDoc = this.getRawDocRef(collectionName, uid);
+      try {
+        await updateDoc(refDoc, { [field]: arrayRemove(...items) });
+      } catch (err) {
+        console.error(
+          `[FireStoreHelperService] failed to remove from ${collectionName}/${uid}.${field}`,
           err
         );
         throw err;

@@ -4,7 +4,14 @@ import BABY_EVENT_CATEGORIES_DATA from '../default-data/baby-event-categories-da
 
 export interface ReconciledUser {
   user: User;
+  /** The stored document must be overwritten in full with `user`. */
   needSaving: boolean;
+  /**
+   * The Google photo differs from the stored one. Kept out of `needSaving` so
+   * that a change to the photo alone is written as just that field rather
+   * than a full overwrite. A save made for `needSaving` already includes it.
+   */
+  photoChanged: boolean;
 }
 
 /**
@@ -23,6 +30,7 @@ const KNOWN_USER_KEYS = {
   babiesUids: true,
   theme: true,
   categoryColors: true,
+  photoUrl: true,
 } satisfies Record<keyof User, true>;
 
 /**
@@ -36,6 +44,10 @@ export function reconcileUser(
   authData: FirebaseUser,
 ): ReconciledUser {
   const favorites = syncEventFavorites(stored?.eventFavorites);
+
+  // Follows the auth identity rather than the stored value, so a changed or
+  // removed Google photo reaches the baby's other users on the next start.
+  const photoUrl = authData.photoURL || null;
 
   const user: User = {
     uid: stored?.uid ?? authData.uid,
@@ -51,6 +63,7 @@ export function reconcileUser(
     ...(stored?.categoryColors
       ? { categoryColors: stored.categoryColors }
       : {}),
+    ...(photoUrl ? { photoUrl } : {}),
   };
 
   return {
@@ -59,6 +72,7 @@ export function reconcileUser(
       isMissingSomeBaseProperty(stored) ||
       favorites.changed ||
       hasObsoleteFields(stored),
+    photoChanged: photoUrl !== (stored?.photoUrl ?? null),
   };
 }
 
