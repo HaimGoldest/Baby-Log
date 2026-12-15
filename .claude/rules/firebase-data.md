@@ -52,7 +52,8 @@ Use the modular SDK through `@angular/fire`. Initialisation (Firebase app, Auth,
 ## Auth and session
 
 - Sign-in is Google popup only (`AuthService.signInWithGoogle`). `AuthService` is stateless; `SessionStore` is the single source of truth for the signed-in user (`user`, `isLoggedIn`, `status`).
-- `SessionStore.connectAuth` serialises auth changes with `concatMap`. On sign-in it reconciles the profile (`core/user/user-reconciler.ts`), saves it if needed, starts the user listener, selects the first baby, and only then sets `status: 'ready'`, which is what the shell navigates on. A changed Google photo is written with a partial update that is not awaited: a write's promise does not settle while offline, so awaiting it would hold an offline start on `/loading`.
+- `SessionStore.connectAuth` serialises auth changes with `concatMap`. On sign-in it reconciles the profile (`core/user/user-reconciler.ts`), writes it if needed, starts the user listener, selects the first baby, and only then sets `status: 'ready'`, which is what the shell navigates on.
+- The reconciler's writes never delay `status: 'ready'`. `needSaving` starts a full `save()`; a changed Google photo alone (`photoChanged`) starts a partial `{ photoUrl }` update. Neither is awaited, because a write's promise does not settle while offline, so awaiting it would hold an offline cold start on `/loading`. Both are issued before the listener attaches, so the local cache serves the reconciled profile at once and the SDK syncs it on reconnect. Failures are only logged.
 - Never assume a user is available synchronously. Read `store.user()` and throw or return when it is null, as the store methods do.
 - The preferences page saves theme, favourites and category colours in one write, `SessionStore.updatePreferences()`.
 - Handle missing documents explicitly (a gateway `get` resolves `null`) and surface permission or network failures to the user through `NotificationService`.

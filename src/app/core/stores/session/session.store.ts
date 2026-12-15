@@ -59,14 +59,25 @@ export const SessionStore = signalStore(
       });
 
     /**
+     * Overwrites the stored profile with the reconciled one: creates it for a
+     * new user, and drops obsolete fields and favourites of removed
+     * categories. Only a full `save()` drops fields the model no longer
+     * defines.
+     */
+    const persistProfile = (user: User): void => {
+      store._userService
+        .save(user)
+        .catch((err: unknown) =>
+          console.error('Failed to save the reconciled profile:', err),
+        );
+    };
+
+    /**
      * Copies the Google photo to the stored profile, where the baby's other
-     * users read it. Not awaited: a write's promise settles only when the
-     * server acknowledges it, so waiting would hold an offline start on the
-     * loading page. The local cache applies the write at once, before
-     * `watchUser` attaches, and the SDK sends it when the connection returns.
-     * A partial update rather than `save()`, so a write queued offline cannot
-     * revert what another device changes on the profile meanwhile. `null`
-     * clears a photo the user removed from their Google account.
+     * users read it. A partial update rather than `save()`, so a write queued
+     * offline cannot revert what another device changes on the profile
+     * meanwhile. `null` clears a photo the user removed from their Google
+     * account.
      */
     const refreshPhotoUrl = (user: User): void => {
       store._userService
@@ -85,10 +96,14 @@ export const SessionStore = signalStore(
         firebaseUser,
       );
 
-      // Persist before attaching the watcher: the first snapshot would
-      // otherwise overwrite the reconciled user with the stale document.
+      // Neither write is awaited: its promise settles only when the server
+      // acknowledges it, so waiting would hold an offline start on /loading.
+      // Both are issued before the watcher attaches, so the local cache
+      // already holds the reconciled user and the first snapshot cannot bring
+      // back the stale document. The SDK sends them once the connection
+      // returns.
       if (needSaving) {
-        await store._userService.save(user);
+        persistProfile(user);
       } else if (photoChanged) {
         refreshPhotoUrl(user);
       }

@@ -4,11 +4,12 @@ import BABY_EVENT_CATEGORIES_DATA from '../default-data/baby-event-categories-da
 
 export interface ReconciledUser {
   user: User;
+  /** The stored document must be overwritten in full with `user`. */
   needSaving: boolean;
   /**
-   * The Google photo differs from the stored one. Kept out of `needSaving`
-   * because startup does not wait for it: the caller writes just this field
-   * without awaiting it. A save made for `needSaving` already includes it.
+   * The Google photo differs from the stored one. Kept out of `needSaving` so
+   * that a change to the photo alone is written as just that field rather
+   * than a full overwrite. A save made for `needSaving` already includes it.
    */
   photoChanged: boolean;
 }
