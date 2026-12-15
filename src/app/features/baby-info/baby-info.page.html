@@ -99,6 +99,72 @@
       </div>
     </mat-card>
 
+    <mat-card appearance="outlined" class="members-card">
+      <h2 class="members-title">
+        {{ strings.MEMBERS_TITLE }}
+        <span class="members-count">({{ members().length }})</span>
+      </h2>
+
+      <ul class="members" role="list">
+        @for (member of members(); track member.uid) {
+          <li class="member">
+            @if (member.photoUrl; as photoUrl) {
+              <img
+                class="member-avatar"
+                [src]="photoUrl"
+                alt=""
+                referrerpolicy="no-referrer"
+                (error)="onMemberPhotoError(photoUrl)"
+              />
+            } @else {
+              <span
+                class="member-avatar member-avatar-placeholder"
+                aria-hidden="true"
+              >
+                @if (member.initial) {
+                  {{ member.initial }}
+                } @else {
+                  <mat-icon>person</mat-icon>
+                }
+              </span>
+            }
+
+            <div class="member-text">
+              @switch (member.status) {
+                @case ("ready") {
+                  <span class="member-name">
+                    <bdi class="member-name-text">{{ member.name }}</bdi>
+                    @if (member.isMe) {
+                      <span class="member-me">{{ strings.ME }}</span>
+                    }
+                  </span>
+                  @if (member.email) {
+                    <span class="member-email" dir="ltr">
+                      {{ member.email }}
+                    </span>
+                  }
+                }
+                @case ("loading") {
+                  <span class="member-status">
+                    {{ strings.MEMBER_LOADING }}
+                  </span>
+                }
+                @default {
+                  <span class="member-status">
+                    {{ strings.MEMBER_UNAVAILABLE }}
+                  </span>
+                }
+              }
+            </div>
+          </li>
+        }
+      </ul>
+
+      @if (members().length < 2) {
+        <p class="members-hint">{{ strings.MEMBERS_SOLO_HINT }}</p>
+      }
+    </mat-card>
+
     <button
       mat-stroked-button
       type="button"

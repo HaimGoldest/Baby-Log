@@ -21,6 +21,7 @@ import BabyInfoStrings from './baby-info.strings';
 import { NotificationService } from '../../core/services/notification.service';
 import NotificationStrings from '../../shared/strings/notification.strings';
 import { formatBabyAge } from './baby-age';
+import { BabyMembersService } from './services/baby-members.service';
 
 type MeasurementKey = 'weight' | 'height' | 'headMeasure';
 
@@ -39,17 +40,23 @@ export interface MeasurementSummary {
   templateUrl: './baby-info.page.html',
   styleUrls: ['./baby-info.page.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Scoped to the page, so the members' profile listeners close with it.
+  providers: [BabyMembersService],
 })
 export class BabyInfoPage {
   private appService = inject(AppService);
   private babiesStore = inject(BabiesStore);
   private sessionStore = inject(SessionStore);
+  private membersService = inject(BabyMembersService);
   private router = inject(Router);
   private clipboard = inject(Clipboard);
   private notificationService = inject(NotificationService);
 
   /** The last image URL that failed to load; the avatar then shows an icon. */
   private readonly brokenImageUrl = signal<string | null>(null);
+
+  /** Member photo URLs that failed to load; those avatars show the initial. */
+  private readonly brokenMemberPhotos = signal<ReadonlySet<string>>(new Set());
 
   public strings = BabyInfoStrings;
 
@@ -100,8 +107,24 @@ export class BabyInfoPage {
     },
   );
 
+  /** The users linked to the baby, without photos that failed to load. */
+  public readonly members = computed(() => {
+    const broken = this.brokenMemberPhotos();
+    return this.membersService
+      .members()
+      .map((member) =>
+        member.photoUrl && broken.has(member.photoUrl)
+          ? { ...member, photoUrl: null }
+          : member,
+      );
+  });
+
   public onImageError(url: string): void {
     this.brokenImageUrl.set(url);
+  }
+
+  public onMemberPhotoError(url: string): void {
+    this.brokenMemberPhotos.update((urls) => new Set(urls).add(url));
   }
 
   public onImageSelected(event: Event): void {

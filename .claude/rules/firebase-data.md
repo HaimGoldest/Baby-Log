@@ -21,9 +21,10 @@ Use the modular SDK through `@angular/fire`. Initialisation (Firebase app, Auth,
 
 ## Data model
 
-- There are two collections. `users/{uid}` holds a `User` (profile, `babiesUids`, `eventFavorites`, `theme`, `categoryColors`), and `babies/{babyUid}` holds a `Baby`. Baby images are in Storage at `baby_images/{babyUid}`.
-- **A baby is one document**, and its lists are arrays on it: `eventsData`, `measurementsData` and `milestonesData`. Fields added after launch are optional (`milestonesData?`, `theme?`, `categoryColors?`), so read them with `?? []` or a default.
-- Several users can share a baby through `Baby.usersUids`. A baby is deleted only when its last user removes it (`BabiesStore.deleteBaby`).
+- There are two collections. `users/{uid}` holds a `User` (profile, `babiesUids`, `eventFavorites`, `theme`, `categoryColors`, `photoUrl`), and `babies/{babyUid}` holds a `Baby`. Baby images are in Storage at `baby_images/{babyUid}`.
+- **A baby is one document**, and its lists are arrays on it: `eventsData`, `measurementsData` and `milestonesData`. Fields added after launch are optional (`milestonesData?`, `theme?`, `categoryColors?`, `photoUrl?`), so read them with `?? []` or a default.
+- Several users can share a baby through `Baby.usersUids`. Change that list only with `BabiesService.addUser` / `removeUser` (`arrayUnion` / `arrayRemove`), and update a baby with only the fields that changed (`BabiesStore.updateBaby`): writing back a local copy reverts other users' concurrent changes. A baby is deleted only when its last user removes it (`BabiesStore.deleteBaby`).
+- The baby-info page lists the baby's users by watching each one's `users/{uid}` document (`BabyMembersService`). `User.photoUrl` is copied from the Google identity on every app start (`user-reconciler.ts`) so other users can show it.
 - Collection names are constants on the gateway services (`UserService.usersCollection`, `BabiesService.babiesCollection`). Reuse them; never retype the string.
 - The event category catalogue is `core/default-data/baby-event-categories-data.ts`, and per-category limits are in `baby-event-limits.ts`.
 
@@ -51,7 +52,7 @@ Use the modular SDK through `@angular/fire`. Initialisation (Firebase app, Auth,
 ## Auth and session
 
 - Sign-in is Google popup only (`AuthService.signInWithGoogle`). `AuthService` is stateless; `SessionStore` is the single source of truth for the signed-in user (`user`, `isLoggedIn`, `status`).
-- `SessionStore.connectAuth` serialises auth changes with `concatMap`. On sign-in it reconciles the profile (`core/user/user-reconciler.ts`), saves it if needed, starts the user listener, selects the first baby, and only then sets `status: 'ready'`, which is what the shell navigates on.
+- `SessionStore.connectAuth` serialises auth changes with `concatMap`. On sign-in it reconciles the profile (`core/user/user-reconciler.ts`), saves it if needed, starts the user listener, selects the first baby, and only then sets `status: 'ready'`, which is what the shell navigates on. A changed Google photo is written with a partial update that is not awaited: a write's promise does not settle while offline, so awaiting it would hold an offline start on `/loading`.
 - Never assume a user is available synchronously. Read `store.user()` and throw or return when it is null, as the store methods do.
 - The preferences page saves theme, favourites and category colours in one write, `SessionStore.updatePreferences()`.
 - Handle missing documents explicitly (a gateway `get` resolves `null`) and surface permission or network failures to the user through `NotificationService`.

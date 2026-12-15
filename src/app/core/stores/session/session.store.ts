@@ -58,15 +58,40 @@ export const SessionStore = signalStore(
         babiesUids: [...(user.babiesUids ?? []), babyUid],
       });
 
+    /**
+     * Copies the Google photo to the stored profile, where the baby's other
+     * users read it. Not awaited: a write's promise settles only when the
+     * server acknowledges it, so waiting would hold an offline start on the
+     * loading page. The local cache applies the write at once, before
+     * `watchUser` attaches, and the SDK sends it when the connection returns.
+     * A partial update rather than `save()`, so a write queued offline cannot
+     * revert what another device changes on the profile meanwhile. `null`
+     * clears a photo the user removed from their Google account.
+     */
+    const refreshPhotoUrl = (user: User): void => {
+      store._userService
+        .update(user.uid, { photoUrl: user.photoUrl ?? null })
+        .catch((err: unknown) =>
+          console.error('Failed to refresh the profile photo:', err),
+        );
+    };
+
     const handleSignedIn = async (
       firebaseUser: FirebaseUser,
     ): Promise<void> => {
       const existing = await store._userService.get(firebaseUser.uid);
-      const { user, needSaving } = reconcileUser(existing, firebaseUser);
+      const { user, needSaving, photoChanged } = reconcileUser(
+        existing,
+        firebaseUser,
+      );
 
       // Persist before attaching the watcher: the first snapshot would
       // otherwise overwrite the reconciled user with the stale document.
-      if (needSaving) await store._userService.save(user);
+      if (needSaving) {
+        await store._userService.save(user);
+      } else if (photoChanged) {
+        refreshPhotoUrl(user);
+      }
 
       patchState(store, {
         user,

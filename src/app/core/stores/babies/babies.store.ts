@@ -40,9 +40,17 @@ export const BabiesStore = signalStore(
       const baby = store.baby();
       if (!baby) throw new Error('No baby selected.');
 
-      const updatedBaby: Baby = { ...baby, ...changes };
-      await store._babiesService.update(baby.uid, updatedBaby);
-      patchState(store, { baby: updatedBaby });
+      // Only the changed fields: writing the whole local copy back would revert
+      // whatever another user changed since it was read, such as a new event
+      // or a user who just joined.
+      await store._babiesService.update(baby.uid, changes);
+
+      // Patched onto the baby as it is now, so a snapshot that landed during
+      // the write is kept.
+      const current = store.baby();
+      if (current?.uid === baby.uid) {
+        patchState(store, { baby: { ...current, ...changes } });
+      }
     };
 
     return {
@@ -67,10 +75,12 @@ export const BabiesStore = signalStore(
             return null;
           }
 
-          if (user && !existing.usersUids.includes(user.uid)) {
-            const usersUids = [...existing.usersUids, user.uid];
-            await store._babiesService.update(babyUid, { usersUids });
-            existing.usersUids = usersUids;
+          const usersUids = existing.usersUids ?? [];
+          if (user && !usersUids.includes(user.uid)) {
+            // Added with arrayUnion rather than by writing back the list read
+            // above, which would drop a user who joined in the meantime.
+            await store._babiesService.addUser(babyUid, user.uid);
+            existing.usersUids = [...usersUids, user.uid];
           }
 
           patchState(store, { baby: existing });
@@ -123,9 +133,9 @@ export const BabiesStore = signalStore(
 
         try {
           if (baby.usersUids.length > 1) {
-            await store._babiesService.update(baby.uid, {
-              usersUids: baby.usersUids.filter((uid) => uid !== userUid),
-            });
+            // Removed with arrayRemove rather than by writing back a filtered
+            // copy, which would revert users who joined or left meanwhile.
+            await store._babiesService.removeUser(baby.uid, userUid);
           } else {
             await store._babiesService.delete(baby.uid);
             try {

@@ -14,6 +14,14 @@ export interface User {
    * never backfilled: a category without an entry follows the theme.
    */
   categoryColors?: CategoryColorMap;
+  /**
+   * The Google profile photo, copied from the auth identity whenever the user
+   * opens the app, so the baby's other users can show it. Absent for an
+   * account without a photo, and on documents created before this field
+   * existed until their owner next opens the app. `null` once the owner
+   * removes a photo they had, until the profile is next saved in full.
+   */
+  photoUrl?: string | null;
 }
 
 /**
