@@ -1,6 +1,7 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { BabiesService } from '../../../core/services/babies.service';
 import { BabiesStore } from '../../../core/stores/babies/babies.store';
+import { SessionStore } from '../../../core/stores/session/session.store';
 import { Baby, BabyMeasurement } from '../../../models/baby.model';
 import { FireStoreHelperService } from '../../../core/firebase/fire-store-helper.service';
 import {
@@ -14,9 +15,11 @@ import {
 export class BabyMeasurementsService {
   private firestoreHelper = inject(FireStoreHelperService);
   private babiesStore = inject(BabiesStore);
+  private sessionStore = inject(SessionStore);
   private babiesCollection = inject(BabiesService).babiesCollection;
   private readonly measurementsField = 'measurementsData' as const;
   private readonly babyUid = computed(() => this.babiesStore.baby()?.uid);
+  private readonly userUid = computed(() => this.sessionStore.user()?.uid);
 
   public readonly measurements = computed(() => {
     const measurements = this.babiesStore.baby()?.measurementsData ?? [];
@@ -43,7 +46,7 @@ export class BabyMeasurementsService {
    *
    * The local cache shows the measurement at once, and it stays `syncing`
    * until the server acknowledges it, which lasts until reconnect while
-   * offline.
+   * offline. Stamped with the signed-in user's uid as its author.
    */
   public async addMeasurement(
     newMeasurement: BabyMeasurement
@@ -53,6 +56,7 @@ export class BabyMeasurementsService {
       const measurement: BabyMeasurement = {
         ...newMeasurement,
         uid: this.firestoreHelper.generateUid(),
+        createdByUid: this.requireUserUid(),
       };
 
       await this.pending.track(measurement.uid, 'syncing', () =>
@@ -153,6 +157,15 @@ export class BabyMeasurementsService {
       throw new Error('No baby is selected, cannot modify baby measurements.');
     }
     return babyUid;
+  }
+
+  /** The author of a new measurement; a measurement is never added signed out. */
+  private requireUserUid(): string {
+    const userUid = this.userUid();
+    if (!userUid) {
+      throw new Error('No user is signed in, cannot add a baby measurement.');
+    }
+    return userUid;
   }
 
   /** Whether `measurement` already carries every field an edit can change. */

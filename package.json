@@ -7,6 +7,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "firebase:emulators": "npm --prefix functions run build && firebase emulators:start --import ./firebase-emulator-data --export-on-exit",
+    "test:emulators": "npm --prefix functions run build && npm --prefix functions run build:test && firebase emulators:exec --only auth,firestore,functions \"npm --prefix functions run test:integration\"",
     "lint": "ng lint",
     "icons:generate": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-pwa-icons.ps1",
     "images:generate": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-brand-images.ps1"

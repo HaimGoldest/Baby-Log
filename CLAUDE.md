@@ -20,7 +20,19 @@ npx ng lint
 npx ng build
 ```
 
-There is no test runner. Do not create `*.spec.ts` files, test scaffolding or test configuration unless explicitly asked.
+When `functions/` or `firestore.rules` changes, also run these. Each must finish with 0 errors and 0 warnings:
+
+```powershell
+npm --prefix functions run lint
+npm --prefix functions run typecheck
+npm --prefix functions run build
+npm --prefix functions run test   # unit tests (node:test), no emulators
+npm run test:emulators            # rules and trigger tests in throwaway Auth, Firestore and Functions emulators
+```
+
+`test:emulators` needs ports 9099, 8080 and 5001 free, so stop other emulators first; it starts empty and never touches `./firebase-emulator-data`.
+
+The web app has no test runner: do not create `*.spec.ts` files, test scaffolding or test configuration for it unless explicitly asked. Cloud Functions tests sit next to their code: `functions/src/**/*.test.ts` (unit) and `functions/src/integration/*.itest.ts` (emulator).
 
 ## Hard rules
 

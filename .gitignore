@@ -15,6 +15,7 @@ yarn-error.log
 # root, so functions/ needs its own entries.
 /functions/node_modules/
 /functions/lib/
+/functions/lib-test/
 /functions/.env*
 /functions/*.log
 

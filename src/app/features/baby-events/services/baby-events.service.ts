@@ -1,6 +1,7 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { BabiesService } from '../../../core/services/babies.service';
 import { BabiesStore } from '../../../core/stores/babies/babies.store';
+import { SessionStore } from '../../../core/stores/session/session.store';
 import { Baby, BabyEvent } from '../../../models/baby.model';
 import { FireStoreHelperService } from '../../../core/firebase/fire-store-helper.service';
 import {
@@ -14,9 +15,11 @@ import {
 export class BabyEventsService {
   private firestoreHelper = inject(FireStoreHelperService);
   private babiesStore = inject(BabiesStore);
+  private sessionStore = inject(SessionStore);
   private babiesCollection = inject(BabiesService).babiesCollection;
   private readonly eventsField = 'eventsData' as const;
   private readonly babyUid = computed(() => this.babiesStore.baby()?.uid);
+  private readonly userUid = computed(() => this.sessionStore.user()?.uid);
 
   public readonly events = computed(() => {
     const events = this.babiesStore.baby()?.eventsData ?? [];
@@ -43,6 +46,7 @@ export class BabyEventsService {
    *
    * The local cache shows the event at once, and it stays `syncing` until the
    * server acknowledges it, which lasts until reconnect while offline.
+   * Stamped with the signed-in user's uid as its author.
    */
   public async addEvent(newEvent: BabyEvent): Promise<void> {
     try {
@@ -50,6 +54,7 @@ export class BabyEventsService {
       const event: BabyEvent = {
         ...newEvent,
         uid: this.firestoreHelper.generateUid(),
+        createdByUid: this.requireUserUid(),
       };
 
       await this.pending.track(event.uid, 'syncing', () =>
@@ -145,6 +150,15 @@ export class BabyEventsService {
       throw new Error('No baby is selected, cannot modify baby events.');
     }
     return babyUid;
+  }
+
+  /** The author of a new event; an event is never added signed out. */
+  private requireUserUid(): string {
+    const userUid = this.userUid();
+    if (!userUid) {
+      throw new Error('No user is signed in, cannot add a baby event.');
+    }
+    return userUid;
   }
 
   /** Whether `event` already carries every field an edit can change. */

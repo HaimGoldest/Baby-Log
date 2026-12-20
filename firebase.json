@@ -10,6 +10,7 @@
       "runtime": "nodejs22",
       "ignore": [
         "node_modules",
+        "lib-test",
         ".git",
         "firebase-debug.log",
         "firebase-debug.*.log",

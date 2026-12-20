@@ -57,6 +57,7 @@ This builds the Cloud Functions, starts the Auth, Firestore, Functions, Storage 
 | `npm start` | Dev server only, on `http://localhost:4200/` |
 | `npm run start:with-emulators` | Emulators and dev server together |
 | `npm run firebase:emulators` | Emulators only, after building `functions/`; imports `./firebase-emulator-data` and saves back to it on exit |
+| `npm run test:emulators` | Security-rules and Cloud Functions tests in throwaway emulators (needs their ports free) |
 | `npm run lint` | ESLint over `src/**/*.ts` and `src/**/*.html` |
 | `npm run build` | Production build to `dist/baby-log/browser`, including the service worker |
 | `npm run icons:generate` | Regenerates the PWA icons and favicon from `assets-source/logo.jpeg` (Windows PowerShell) |
@@ -70,6 +71,8 @@ npm run lint
 npm run build
 npm --prefix functions run lint
 npm --prefix functions run build
+npm --prefix functions run test
+npm run test:emulators
 ```
 
 Merges to `main` deploy to Firebase Hosting through GitHub Actions, and pull requests get a preview channel.

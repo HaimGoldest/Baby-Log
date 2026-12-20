@@ -13,6 +13,7 @@ paths:
   - "firebase.json"
   - "firestore.rules"
   - "storage.rules"
+  - "functions/src/**"
 ---
 
 # Firebase data layer
@@ -25,6 +26,9 @@ Use the modular SDK through `@angular/fire`. Initialisation (Firebase app, Auth,
 - **A baby is one document**, and its lists are arrays on it: `eventsData`, `measurementsData` and `milestonesData`. Fields added after launch are optional (`milestonesData?`, `theme?`, `categoryColors?`, `photoUrl?`), so read them with `?? []` or a default.
 - Several users can share a baby through `Baby.usersUids`. Change that list only with `BabiesService.addUser` / `removeUser` (`arrayUnion` / `arrayRemove`), and update a baby with only the fields that changed (`BabiesStore.updateBaby`): writing back a local copy reverts other users' concurrent changes. A baby is deleted only when its last user removes it (`BabiesStore.deleteBaby`).
 - The baby-info page lists the baby's users by watching each one's `users/{uid}` document (`BabyMembersService`). `User.photoUrl` is copied from the Google identity on every app start (`user-reconciler.ts`) so other users can show it.
+- `users/{uid}/pushRegistrations/{id}` holds one document per browser that receives push notifications: `{ fid, updatedAt, userAgent?, origin? }`, with `updatedAt` always `serverTimestamp()`. The Cloud Function `onBabyUpdated` (`functions/src/notifications/`) reads them to notify a baby's other members when an update adds events, measurements or milestones, and deletes the ones FCM reports as gone.
+- Items in the three lists carry `createdByUid`, the uid of the user who added them; the function uses it to skip the author. Items added before it existed have none.
+- `firestore.rules` lists the fields each document may hold. **A new field on `User`, `Baby` or a push registration needs a matching rules change**, or its writes are denied.
 - Collection names are constants on the gateway services (`UserService.usersCollection`, `BabiesService.babiesCollection`). Reuse them; never retype the string.
 - The event category catalogue is `core/default-data/baby-event-categories-data.ts`, and per-category limits are in `baby-event-limits.ts`.
 
@@ -43,7 +47,7 @@ Use the modular SDK through `@angular/fire`. Initialisation (Firebase app, Auth,
 `BabyEventsService`, `BabyMeasurementsService` and `MilestonesService` all follow one recipe. Copy it for a new list.
 
 - Declare `private readonly xField = 'xData' as const;` and expose a `computed` list sorted newest first (copy the array before `sort()`).
-- New item ids come from `FireStoreHelperService.generateUid()`.
+- New item ids come from `FireStoreHelperService.generateUid()`, and the add method stamps `createdByUid` with the signed-in user's uid (`requireUserUid()`). Edits spread the original item, so they keep it.
 - **Add** with `addToArray` (`arrayUnion`): it shows in the local cache at once, is queued while offline, and never overwrites a concurrent writer. Track it as `syncing`.
 - **Edit or delete** with `mutateArray`, a transaction. It needs the server and is never queued; when the browser is offline it throws `OfflineError` up front. Track it as `saving`, with a `landed` predicate so the mark holds until the listener delivers the result. The calling component catches the error and shows `NotificationStrings.CONNECTION_REQUIRED` for `OfflineError`, or the specific failure text otherwise, through `NotificationService`.
 - Track every write with `PendingWrites`, declared as a service field after the list it observes and keyed by item `uid`. Never keep that state on the component: virtual-scroll rows are recycled. Components read `pendingKind(uid)`.
@@ -67,5 +71,6 @@ Use the modular SDK through `@angular/fire`. Initialisation (Firebase app, Auth,
 
 ## Security rules and hosting
 
-- Security rules are handled separately: **do not edit `firestore.rules` or `storage.rules` unless explicitly asked.** When asked, use the `firebase-firestore-standard` skill.
+- Security rules are handled separately: **do not edit `firestore.rules` or `storage.rules` unless explicitly asked.** When asked, use the `firebase-firestore-standard` skill, and run `npm run test:emulators`, whose `functions/src/integration/rules.itest.ts` walks every flow the app uses.
+- What `firestore.rules` allows: any signed-in user may `get` a profile or a baby by id (co-member profiles, joining by share code), and nobody may list either collection. Profiles and push registrations are written only by their owner. A baby is created with its creator as its only member; members may change it, but may change the member list only by leaving; a non-member may only add themselves; only the last member may delete it. Everything else is denied. The Admin SDK in Cloud Functions bypasses the rules.
 - `firebase.json` serves `dist/baby-log/browser` with an SPA rewrite to `/index.html`; its cache headers are described in `pwa.md`. Explain the effect of any hosting change before making it.

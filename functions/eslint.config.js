@@ -6,7 +6,7 @@ const tseslint = require("typescript-eslint");
 // The app's rules (root eslint.config.js) minus the Angular ones, on the
 // type-checked strict presets: this code runs unattended on the server.
 module.exports = defineConfig([
-  globalIgnores(["lib/"]),
+  globalIgnores(["lib/", "lib-test/"]),
   {
     files: ["src/**/*.ts"],
     extends: [
@@ -37,6 +37,20 @@ module.exports = defineConfig([
           overrides: {
             constructors: "no-public",
           },
+        },
+      ],
+      // node:test runs the promises describe() and it() return; awaiting them
+      // at the top level is not how suites are written.
+      "@typescript-eslint/no-floating-promises": [
+        "error",
+        {
+          allowForKnownSafeCalls: [
+            {
+              from: "package",
+              name: ["describe", "it", "test", "before", "after"],
+              package: "node:test",
+            },
+          ],
         },
       ],
     },
