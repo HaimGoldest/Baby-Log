@@ -35,10 +35,11 @@ git clone https://github.com/HaimGoldest/baby-log.git
 cd baby-log
 ```
 
-3. Install dependencies:
+3. Install dependencies, for the app and for the Cloud Functions in `functions/`:
 
 ```bash
 npm install
+npm --prefix functions install
 ```
 
 4. Run the application against the local Firebase emulators:
@@ -47,7 +48,7 @@ npm install
 npm run start:with-emulators
 ```
 
-This starts the Auth, Firestore, Storage and Hosting emulators (emulator UI on `http://127.0.0.1:4000`) and the dev server on `http://localhost:4200/`. The development build always talks to the emulators, never to the live project.
+This builds the Cloud Functions, starts the Auth, Firestore, Functions, Storage and Hosting emulators (emulator UI on `http://127.0.0.1:4000`) and the dev server on `http://localhost:4200/`. The development build always talks to the emulators, never to the live project.
 
 ## Development
 
@@ -55,7 +56,8 @@ This starts the Auth, Firestore, Storage and Hosting emulators (emulator UI on `
 | --- | --- |
 | `npm start` | Dev server only, on `http://localhost:4200/` |
 | `npm run start:with-emulators` | Emulators and dev server together |
-| `npm run firebase:emulators` | Emulators only; imports `./firebase-emulator-data` and saves back to it on exit |
+| `npm run firebase:emulators` | Emulators only, after building `functions/`; imports `./firebase-emulator-data` and saves back to it on exit |
+| `npm run test:emulators` | Security-rules and Cloud Functions tests in throwaway emulators (needs their ports free) |
 | `npm run lint` | ESLint over `src/**/*.ts` and `src/**/*.html` |
 | `npm run build` | Production build to `dist/baby-log/browser`, including the service worker |
 | `npm run icons:generate` | Regenerates the PWA icons and favicon from `assets-source/logo.jpeg` (Windows PowerShell) |
@@ -67,11 +69,15 @@ Before opening a pull request, make sure these all pass with 0 errors:
 npx tsc -p tsconfig.app.json --noEmit
 npm run lint
 npm run build
+npm --prefix functions run lint
+npm --prefix functions run build
+npm --prefix functions run test
+npm run test:emulators
 ```
 
-Merges to `main` deploy to Firebase Hosting through GitHub Actions, and pull requests get a preview channel.
+Merges to `main` deploy to Firebase Hosting through GitHub Actions, and pull requests get a preview channel. Both use the live database and Cloud Functions, and neither deploys them: deploy the Firestore rules and indexes and `functions/` by hand, before merging a change that needs them (see "Deploying" in `functions/CLAUDE.md`).
 
-Guidance for Claude Code lives in `CLAUDE.md`, `.claude/rules/`, `.claude/skills/` and `.claude/settings.json` (permissions and edit hooks).
+Guidance for Claude Code lives in `CLAUDE.md`, `functions/CLAUDE.md`, `.claude/rules/`, `.claude/skills/` and `.claude/settings.json` (permissions and edit hooks).
 
 ## Contributing
 

@@ -11,6 +11,14 @@
 npm-debug.log
 yarn-error.log
 
+# Cloud Functions workspace. The anchored /node_modules above covers only the
+# root, so functions/ needs its own entries.
+/functions/node_modules/
+/functions/lib/
+/functions/lib-test/
+/functions/.env*
+/functions/*.log
+
 # IDEs and editors
 .idea/
 .project

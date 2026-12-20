@@ -71,6 +71,7 @@ export default class GrowthTrackingStrings {
 - `appGuard` sends a user who is not signed in to `loading` while the session starts, or straight to `login` once it is `signed-out`, a user without a baby to `add-baby`, and a user without favourites from `baby-events` to `preferences`. It matches pages by `route.routeConfig.path`, so query strings don't affect the rules.
 - A deep link survives sign-in: `appGuard` hands the turned-away URL to `PendingRouteService`, and `AppComponent` resumes it when the session is ready, or opens `baby-events` when it is missing or not a valid in-app route (`loading` and `login` never are). Both of the shell's session navigations (to that page on `ready`, to `login` on `signed-out`) use `replaceUrl`, so waiting pages don't stay in the history.
 - `AppComponent` navigates when `SessionStore.status` changes. Stores never navigate.
+- `baby-events`, `growth-tracking` and `milestones` accept `?babyId=`, which push notifications link with. `babyLinkGuard` switches to that baby before the page shows, then redirects to the URL without it. The guards re-run on query-only changes (`runGuardsAndResolvers: 'paramsOrQueryParamsChange'`). **Never apply a baby id from a URL with `BabiesStore.select()`**, which adds the user to the baby. Use `SessionStore.switchBaby`, which opens only a baby listed in `user.babiesUids` and writes nothing.
 - **To add a page:**
   1. Add an `AppRoute` member.
   2. Add a lazy `loadComponent` route with `canActivate: [appGuard]`.

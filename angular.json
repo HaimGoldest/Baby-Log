@@ -23,6 +23,7 @@
               "src/favicon.ico",
               "src/manifest.webmanifest",
               "src/robots.txt",
+              "src/babylog-sw.js",
               "src/assets"
             ],
             "styles": [

@@ -1,0 +1,33 @@
+{
+  "name": "baby-log-functions",
+  "description": "Baby-Log Cloud Functions (2nd gen)",
+  "private": true,
+  "main": "lib/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('lib', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "build:watch": "npm run clean && tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "build:test": "node -e \"require('node:fs').rmSync('lib-test', { recursive: true, force: true })\" && tsc --outDir lib-test",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint --max-warnings=0 .",
+    "test": "npm run build:test && node --test \"lib-test/**/*.test.js\"",
+    "test:integration": "node --test --test-concurrency=1 \"lib-test/**/*.itest.js\""
+  },
+  "dependencies": {
+    "firebase-admin": "^14.7.0",
+    "firebase-functions": "^7.4.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.76.0"
+  },
+  "overrides": {
+    "@firebase/database-types": "1.0.22"
+  }
+}

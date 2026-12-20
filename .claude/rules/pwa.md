@@ -1,6 +1,7 @@
 ---
 paths:
   - "ngsw-config.json"
+  - "src/babylog-sw.js"
   - "src/app/core/pwa/**"
   - "src/manifest.webmanifest"
   - "src/index.html"
@@ -12,10 +13,11 @@ paths:
 # PWA, service worker and hosting
 
 - `src/app/core/pwa/provide-app-service-worker.ts` registers the service worker only in production builds (`!isDevMode()`, `registerWhenStable:30000`). `ng serve` never runs it, so check PWA behaviour on a production build served by the hosting emulator.
+- The worker is one script, `src/babylog-sw.js` (copied by `angular.json` assets). It runs `importScripts('./ngsw-worker.js')`, so Angular's caching and updates work unchanged, and adds the push notification handlers. A scope holds a single worker, so never register a second one. Push itself is described in `push-notifications.md`.
 - `AppUpdateService` (`core/pwa/app-update.service.ts`) watches version events, checks again when the app resumes, and asks for a reload through `NotificationService.prompt`. It also prompts when the worker reports an unrecoverable state.
-- In `ngsw-config.json`, the app shell and bundles prefetch, `/assets/images/**` prefetch, and Google Fonts load lazily. `navigationUrls` excludes `/__/auth/**`, Firebase's auth handler; keep that exclusion.
+- In `ngsw-config.json`, the app shell and bundles prefetch (except `babylog-sw.js`, which the browser updates itself), `/assets/images/**` prefetch, and Google Fonts load lazily. `navigationUrls` excludes `/__/auth/**`, Firebase's auth handler; keep that exclusion.
 - Cache headers in `firebase.json`:
-  - `no-cache` for SPA routes, `index.html`, `manifest.webmanifest`, `robots.txt`, `favicon.ico`, `ngsw.json` and the worker scripts;
+  - `no-cache` for SPA routes, `index.html`, `manifest.webmanifest`, `robots.txt`, `favicon.ico`, `ngsw.json` and the worker scripts (`babylog-sw.js`, `ngsw-worker.js`, `safety-worker.js`, `worker-basic.min.js`);
   - `public, max-age=31536000, immutable` for the hashed `main|polyfills|chunk|styles-*.js/css` bundles.
 
   Header rules match the request path **before** rewrites, which is why SPA routes need their own `^/([^.]*|…)$` pattern. A new unhashed file served from the root needs its own `no-cache` entry.

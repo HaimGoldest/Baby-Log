@@ -17,9 +17,11 @@ import {
   runTransaction,
   arrayUnion,
   arrayRemove,
+  serverTimestamp,
   DocumentReference,
   CollectionReference,
   DocumentData,
+  FieldValue,
   QueryDocumentSnapshot,
   FirestoreDataConverter,
   Timestamp,
@@ -59,6 +61,15 @@ export class FireStoreHelperService {
     const temp = doc(collection(this.firestore, '__uids__'));
     console.log('[FireStoreHelperService] generateUid:', temp.id);
     return temp.id;
+  }
+
+  /**
+   * A field value that stores the server's time of the write, for fields the
+   * security rules require to equal `request.time`.
+   * @returns A sentinel to put in the data passed to `set` or `update`.
+   */
+  public serverTimestamp(): FieldValue {
+    return runInInjectionContext(this.env, () => serverTimestamp());
   }
 
   /**

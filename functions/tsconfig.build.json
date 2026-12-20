@@ -1,0 +1,10 @@
+/* What deploys and the emulator run (lib/): tsconfig.json without the tests, which build to lib-test/. */
+{
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.itest.ts",
+    "src/testing",
+    "src/integration"
+  ]
+}

@@ -3,6 +3,25 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs22",
+      "ignore": [
+        "node_modules",
+        "lib-test",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ],
+      "predeploy": [
+        "npm --prefix functions run lint",
+        "npm --prefix functions run build"
+      ]
+    }
+  ],
   "hosting": {
     "public": "dist/baby-log/browser",
     "ignore": [
@@ -18,7 +37,7 @@
     ],
     "headers": [
       {
-        "regex": "^/([^.]*|index\\.html|manifest\\.webmanifest|robots\\.txt|favicon\\.ico|ngsw\\.json|ngsw-worker\\.js|safety-worker\\.js|worker-basic\\.min\\.js)$",
+        "regex": "^/([^.]*|index\\.html|manifest\\.webmanifest|robots\\.txt|favicon\\.ico|ngsw\\.json|ngsw-worker\\.js|babylog-sw\\.js|safety-worker\\.js|worker-basic\\.min\\.js)$",
         "headers": [
           {
             "key": "Cache-Control",
@@ -46,6 +65,9 @@
     },
     "firestore": {
       "port": 8080
+    },
+    "functions": {
+      "port": 5001
     },
     "hosting": {
       "port": 5000

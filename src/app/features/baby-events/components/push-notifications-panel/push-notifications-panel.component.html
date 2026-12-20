@@ -1,0 +1,43 @@
+<!-- A top-level panel of the preferences page: its card, header and pill
+     looks come from src/styles.scss, section 7. -->
+<mat-expansion-panel class="app-preferences-panel">
+  <mat-expansion-panel-header class="app-preferences-panel-header">
+    <mat-panel-title class="panel-title">
+      <mat-icon class="panel-icon">notifications</mat-icon>
+      <span class="panel-title-text">{{ strings.SECTION }}</span>
+    </mat-panel-title>
+    <mat-panel-description class="panel-summary">
+      <span class="summary-pill" [attr.data-tone]="summary().tone">{{
+        summary().label
+      }}</span>
+    </mat-panel-description>
+  </mat-expansion-panel-header>
+
+  <div class="panel-body">
+    @if (hasToggle()) {
+      <div class="toggle-row">
+        <mat-slide-toggle
+          labelPosition="before"
+          [checked]="isEnabled()"
+          [disabled]="isBusy() || status() === 'denied'"
+          (change)="toggle($event)"
+          >{{ strings.TOGGLE_LABEL }}</mat-slide-toggle
+        >
+
+        @if (isBusy()) {
+          <mat-spinner diameter="20" [attr.aria-label]="strings.BUSY"></mat-spinner>
+        }
+      </div>
+
+      <p class="hint">{{ strings.HINT }}</p>
+    }
+
+    @if (notice(); as notice) {
+      <app-alert-message
+        [type]="notice.type"
+        [title]="notice.title"
+        [message]="notice.message"
+      ></app-alert-message>
+    }
+  </div>
+</mat-expansion-panel>

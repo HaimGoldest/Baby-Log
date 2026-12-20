@@ -22,6 +22,8 @@ export interface BabyMilestone {
   uid: string;
   date: Date;
   description: string;
+  /** See `BabyEvent.createdByUid`. */
+  createdByUid?: string;
 }
 
 /**
@@ -34,6 +36,8 @@ export interface BabyMeasurement {
   height: number | null;
   weight: number | null;
   headMeasure: number | null;
+  /** See `BabyEvent.createdByUid`. */
+  createdByUid?: string;
 }
 
 export interface BabyEvent {
@@ -41,8 +45,15 @@ export interface BabyEvent {
   category: BabyEventCategory;
   comment: string;
   time: Date;
+  /** The author's display name, as shown on the card. */
   createdBy: string;
   lastEditedBy?: string;
+  /**
+   * The uid of the user who added the item, stamped by the feature service on
+   * add and kept by edits. The push-notification function skips the author.
+   * Absent on items added before it existed.
+   */
+  createdByUid?: string;
 }
 
 export interface BabyEventCategory {

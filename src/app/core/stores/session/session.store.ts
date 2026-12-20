@@ -19,6 +19,7 @@ import { reconcileUser } from '../../user/user-reconciler';
 import { AppService } from '../../services/app.service';
 import { AuthService } from '../../services/auth.service';
 import { UserService } from '../../services/user.service';
+import { PushNotificationsService } from '../../pwa/push-notifications.service';
 import { BabiesStore } from '../babies/babies.store';
 import { initialSessionState } from './session.state';
 import { NewBabyData } from '../babies/babies.state';
@@ -31,6 +32,7 @@ export const SessionStore = signalStore(
     _userService: inject(UserService),
     _babiesStore: inject(BabiesStore),
     _appService: inject(AppService),
+    _pushNotifications: inject(PushNotificationsService),
   })),
   withComputed(({ user }) => ({
     isLoggedIn: computed(() => !!user()),
@@ -114,6 +116,9 @@ export const SessionStore = signalStore(
         loginError: null,
       });
       watchUser(user.uid);
+      // Not awaited: it refreshes this browser's push registration in the
+      // background, and must not hold the start.
+      store._pushNotifications.attach(user.uid);
 
       if (user.babiesUids.length > 0) {
         await store._babiesStore.select(user.babiesUids[0], user);
@@ -128,6 +133,7 @@ export const SessionStore = signalStore(
 
     const handleSignedOut = (): void => {
       watchUser(null);
+      store._pushNotifications.attach(null);
       store._babiesStore.clear();
       patchState(store, { ...initialSessionState, status: 'signed-out' });
     };
@@ -174,13 +180,41 @@ export const SessionStore = signalStore(
 
       /**
        * Signs the user out of the application.
+       *
+       * It first stops push notifications to this browser for the user, while
+       * their credentials still allow deleting its registration document.
+       * That step waits 2.5 seconds at most (offline, for one), with the
+       * loading spinner up meanwhile.
        */
       async signOut(): Promise<void> {
+        if (store._pushNotifications.isEnabled()) {
+          store._appService.isLoading.set(true);
+        }
+        await store._pushNotifications.releaseDevice();
+
         try {
           await store._authService.signOut();
         } catch (err) {
+          store._appService.isLoading.set(false);
           console.error('Error manually signing out:', err);
         }
+      },
+
+      /**
+       * Switches to one of the signed-in user's own babies, which is what a
+       * link from a push notification asks for (`?babyId=`). It never joins a
+       * baby: an id the user's profile does not list is ignored, as is a baby
+       * whose document no longer lists the user. Either way the current baby
+       * stays.
+       * @param babyUid The baby to switch to.
+       * @returns Whether that baby is now the selected one.
+       */
+      async switchBaby(babyUid: string): Promise<boolean> {
+        const user = store.user();
+        if (!user?.babiesUids.includes(babyUid)) return false;
+        if (store._babiesStore.baby()?.uid === babyUid) return true;
+
+        return (await store._babiesStore.open(babyUid, user.uid)) !== null;
       },
 
       /**

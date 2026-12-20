@@ -1,0 +1,45 @@
+:host {
+  display: block;
+}
+
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block-start: 4px;
+}
+
+// Tall enough for a touch target, and steady while the spinner comes and
+// goes beside the toggle.
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--app-text-secondary);
+  font: var(--mat-sys-body-medium);
+}
+
+// The pill's base look is shared by every panel (src/styles.scss, section 7);
+// these tones only tell this panel's states apart.
+.summary-pill[data-tone='on'] {
+  background-color: var(--app-success-bg);
+  color: var(--app-success);
+}
+
+.summary-pill[data-tone='blocked'] {
+  background-color: var(--app-warning-bg);
+  color: var(--app-warning);
+}
+
+// Off and unavailable both mean "not receiving", so they stay neutral: the
+// default pill colour is too close to "on" in some themes.
+.summary-pill[data-tone='off'],
+.summary-pill[data-tone='unavailable'] {
+  background-color: var(--app-surface-subtle);
+  color: var(--app-text-secondary);
+}

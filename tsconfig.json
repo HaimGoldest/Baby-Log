@@ -16,6 +16,7 @@
     "useDefineForClassFields": false,
     "strict": false
   },
+  "exclude": ["node_modules", "functions"],
   "angularCompilerOptions": {
     "enableI18nLegacyMessageIdFormat": false,
     "strictTemplates": true,
