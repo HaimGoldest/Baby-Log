@@ -28,10 +28,14 @@ End to end:
 
 - **Diff** (`diff.ts`, `model.ts`). Both versions of the document are parsed defensively, because clients of several app versions write them. The steps that follow use only the items whose `uid` was not there before, in any of the three lists. Additions are the only trigger: an edit (same `uid`), a delete, a member joining or any other field change sends nothing. Items without a `uid` are ignored.
 - **Recipients** (`recipients.ts`). These are the baby's `usersUids` minus the authors of the added items (`createdByUid`), each confirmed against that user's own `babiesUids`. Both lists must agree, so a user who left the baby, or whose leaving was only half written, gets nothing. Items added before `createdByUid` existed have no author, so nobody is excluded for them.
-- **Targets** (`selectTargets`). The function keeps one registration per FID. A browser shared by several users, or kept after a sign-out whose cleanup failed, has a registration per user. The one with the latest `updatedAt` belongs to whoever is signed in there now, so only that copy counts. If an author holds it, the browser is skipped: nobody is notified on the device they just wrote from. This is why `updatedAt` must be the server's time.
+- **Targets** (`selectTargets`). The function reads the recipients' registrations, then every registration of those FIDs, whichever user holds it (`registrationsOfFids`: a collection-group query on `fid`, 30 FIDs per query).
+  - A browser shared by several users has a registration per user. So does one whose sign-out cleanup has not landed yet: offline, the delete stays queued, and the next user to turn push on there gets the same FID.
+  - The copy with the latest `updatedAt` is taken to be whoever is signed in there now, so only that copy counts, and the browser is sent to only when a recipient holds it.
+  - An author holding it means nobody is notified on the device they just wrote from. A user outside the family holding it means they never see the family's updates. A tie with anyone but a recipient skips the browser too.
+  - This is why `updatedAt` must be the server's time, and why the query covers every user: reading only the family's copies would hand a browser back to a member who left it.
 - **Format** (`formatter.ts`, `push.strings.ts`). One notification per update: the item itself, or a count when the update added several. See the payload contract below.
 - **Send** (`sender.ts`). `sendEachForMulticast({ fids, data, webpush: { headers: { Urgency: 'high' } } })`, in batches of 500 FIDs. The message has no `notification` block, so the browser never shows anything by itself.
-- **Prune**. Every registration of a FID that failed with `messaging/installation-id-not-registered` (or `registration-token-not-registered`) is deleted, including other users' copies. Any other error keeps the registration.
+- **Prune**. Every registration of a FID that failed with `messaging/installation-id-not-registered` (or `registration-token-not-registered`) is deleted, whichever user holds it. Any other error keeps the registration.
 
 The trigger is not retried: a lost notification is better than a late duplicate. A duplicate delivery replaces its notification, because they share a tag.
 
@@ -59,7 +63,8 @@ The service worker reads exactly these keys, and opens only those three routes. 
   - `fid` of 1 to 256 base64url characters;
   - `updatedAt == request.time`, so only `serverTimestamp()` passes;
   - `userAgent` of at most 512 characters, `origin` of at most 256.
-- The function uses the Admin SDK, which bypasses the rules. It reads profiles with a field mask (`babiesUids` only).
+- The function uses the Admin SDK, which bypasses the rules. It reads with field masks: `babiesUids` of profiles, and `fid` and `updatedAt` of registrations.
+- `firestore.indexes.json` holds the collection-group index on `pushRegistrations.fid` that `registrationsOfFids` needs, since single-field indexes cover one collection by default. An override replaces the automatic indexes of its field, so it lists the three collection-scope ones as well. Without the index the query fails, the trigger throws, and nothing is sent. The emulator needs no index, so only production shows that failure.
 - `emulatorPushCaptures` exists only in the emulator, and the rules give clients no access to it.
 - A change to `firestore.rules` keeps `rules.itest.ts` passing, and a new write path in the app gets a test there.
 
@@ -80,11 +85,14 @@ npm run test:emulators            # from the repo root: rules and trigger in thr
 
 ## Deploying
 
-The GitHub Action on `main` deploys Hosting only. PR previews are Hosting channels of the same project, so they use the production database and functions. Deploy the backend by hand, before merging, in this order:
+The GitHub Action on `main` deploys Hosting only. PR previews are Hosting channels of the same project, so they use the production database and functions. Deploy the backend by hand, before merging:
 
-1. `firebase deploy --only firestore:rules`. The explicit rules also accept the client already in production, which writes the same documents without `createdByUid`.
-2. `firebase deploy --only functions`. The predeploy step runs lint and build. Functions need the Blaze plan. If the first deploy of a 2nd-gen Firestore trigger fails on Eventarc service-agent permissions, wait a few minutes and deploy again.
-3. Merge, which deploys the new client to Hosting.
+1. `firebase deploy --only "firestore,functions"`. PowerShell needs the quotes around a list. The predeploy step runs lint and build first. Then the CLI deploys the rules and `firestore.indexes.json` before it creates or updates the function.
+   - The explicit rules also accept the client already in production, which writes the same documents without `createdByUid`.
+   - The `fid` index builds in the background for a few minutes. Until it shows as enabled (Firebase console, Firestore, Indexes, Single field), the trigger sends nothing.
+   - If the CLI lists indexes or field overrides that exist only in the project and asks to delete them, answer no unless you know they are unused.
+   - Functions need the Blaze plan. If the first deploy of a 2nd-gen Firestore trigger fails on Eventarc service-agent permissions, wait a few minutes and deploy again.
+2. Merge, which deploys the new client to Hosting.
 
 Before the first test in production:
 - In the Firebase console (Cloud Messaging, Web Push certificates), confirm that the key pair is the one whose public key is `vapidKey` in `src/environments/`.
@@ -98,4 +106,4 @@ Before the first test in production:
   - A choice for one device goes on the registration document instead (`isValidPushRegistration`).
   - Filter between recipients and targets: group the recipients by the items they want, then format and send once per group.
 - **Quiet hours.** Put each user's time zone and window on the profile, and apply them after the targets are chosen. Either drop the message, or defer it through a Cloud Tasks queue (`onTaskDispatched`) behind an interface like `PushTransport`, so the tests stay in memory.
-- **Reminders.** Write a scheduled function (`onSchedule` from `firebase-functions/v2/scheduler`) in its own module. Reuse `registrationsOf`, `selectTargets`, `deliver` and the transports, and keep the payload contract. A new route needs the three places listed under the payload contract; a new `type` needs no client change.
+- **Reminders.** Write a scheduled function (`onSchedule` from `firebase-functions/v2/scheduler`) in its own module. Reuse `registrationsOf`, `registrationsOfFids`, `selectTargets`, `deliver` and the transports, and keep the payload contract. Never send to a user's registrations without the cross-user check in `selectTargets`. A new route needs the three places listed under the payload contract; a new `type` needs no client change.

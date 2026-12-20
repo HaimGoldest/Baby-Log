@@ -34,9 +34,9 @@ Push is set per browser and per user. FCM knows a browser by its Firebase Instal
   2. the SDK's `isSupported()`;
   3. the app's worker, registered at once if Angular's `registerWhenStable` hasn't done it yet;
   4. `register(messaging, { vapidKey, serviceWorkerRegistration })`, which delivers the FID through `onRegistered`;
-  5. the document `{ fid, userAgent, origin, updatedAt: serverTimestamp() }`, whose id is the hex SHA-256 of the FID. The toggle waits up to 10 s for this write.
+  5. the document `{ fid, userAgent, origin, updatedAt: serverTimestamp() }`, whose id is the hex SHA-256 of the FID. The device is stored in localStorage before the write is issued, and the toggle then waits up to 10 s for it.
 
-  A failure shows a `NotificationService` toast and leaves the toggle off.
+  A failure shows a `NotificationService` toast and leaves the toggle off. A rejected write also clears the stored device again.
 - **Every session start.** `SessionStore` calls `attach(uid)`, which registers again and rewrites the document, refreshing `updatedAt`:
   - registering again makes no request unless the FID changed or 7 days have passed;
   - if the browser lost its push subscription, it unregisters first so the SDK subscribes anew;
@@ -46,7 +46,8 @@ Push is set per browser and per user. FCM knows a browser by its Firebase Instal
 - **Signing out.** `SessionStore.signOut()` awaits `releaseDevice()` before `AuthService.signOut()`, because the rules let only the owner delete the document; it waits 2.5 s at most.
   - Offline, the delete stays queued in Firestore's cache for that user, and is sent when they next sign in here.
   - The FCM unregister is retried on the `online` event or the next start (`baby-log.push-unregister-pending`).
-- **A browser shared by users.** When a different user signs in, the previous user's stored device is cleared and unregistered. The function also counts only the latest registration of a FID (Targets in `functions/CLAUDE.md`).
+  - **Signing out while push is being turned on.** The device is stored before the write is awaited, so `releaseDevice()` finds it and removes both halves, and turning on then ends quietly. If the session ends earlier, while registering with FCM, nothing was saved, and `enable()` unregisters from FCM itself.
+- **A browser shared by users.** When a different user signs in, the previous user's stored device is cleared and unregistered. That cleanup can lag (offline), and `unregister()` keeps the Firebase installation, so the next user to turn push on gets the same FID. The function therefore reads every user's registration of a FID and sends only when a recipient registered it last. A browser someone else signed in on since then, even a user outside the family, gets nothing (Targets in `functions/CLAUDE.md`).
 - Other tabs follow through the `storage` event, and a permission change in the browser settings through `navigator.permissions`. Every operation counts towards `isBusy`, and one that outlives its session drops its result.
 
 ## Service worker

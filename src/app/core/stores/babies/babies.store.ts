@@ -23,6 +23,11 @@ export const BabiesStore = signalStore(
     _firestoreHelper: inject(FireStoreHelperService),
   })),
   withMethods((store) => {
+    // Counts the changes of selection: each method that sets or clears the
+    // baby takes a new number. `open` reads before it selects, and drops its
+    // result when another selection, or a sign-out (`clear`), came meanwhile.
+    let selection = 0;
+
     // switchMap drops the previous document stream, so selecting another baby
     // or signing out never leaves a stale listener attached.
     const watchBaby = rxMethod<string | null>(
@@ -64,6 +69,7 @@ export const BabiesStore = signalStore(
         babyUid: string,
         user: User | null = null,
       ): Promise<Baby | null> {
+        selection++;
         watchBaby(null);
 
         try {
@@ -96,14 +102,17 @@ export const BabiesStore = signalStore(
        * Selects a baby the user already belongs to. Unlike `select`, it never
        * adds the user to the baby: it writes nothing. The current baby stays
        * when the new one cannot be read, or its document does not list the
-       * user.
+       * user. Nothing changes either when another selection, or a sign-out,
+       * came while it was reading.
        * @param babyUid The UID of the baby to select.
        * @param userUid The signed-in user, who must be one of its users.
        * @returns The selected baby, or null when it was not selected.
        */
       async open(babyUid: string, userUid: string): Promise<Baby | null> {
+        const request = ++selection;
         try {
           const baby = await store._babiesService.get(babyUid);
+          if (request !== selection) return null;
           if (!baby?.usersUids?.includes(userUid)) {
             console.warn('Not opening a baby the user does not belong to:', babyUid);
             return null;
@@ -135,6 +144,7 @@ export const BabiesStore = signalStore(
         };
 
         await store._babiesService.create(baby);
+        selection++;
         patchState(store, { baby });
         watchBaby(baby.uid);
         return baby;
@@ -155,6 +165,7 @@ export const BabiesStore = signalStore(
         const baby = store.baby();
         if (!baby) return;
 
+        selection++;
         watchBaby(null);
 
         try {
@@ -190,6 +201,7 @@ export const BabiesStore = signalStore(
        * Clears the current baby selection and resets the store to its initial state.
        */
       clear(): void {
+        selection++;
         watchBaby(null);
         patchState(store, initialBabiesState);
       },

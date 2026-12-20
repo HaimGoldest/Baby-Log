@@ -22,7 +22,11 @@ import {
 } from '../../../../shared/components/alert-message/alert-message.component';
 import PushNotificationsPanelStrings from './push-notifications-panel.strings';
 
-/** Colours the summary pill (`data-tone`); `off` keeps the default look. */
+/**
+ * Colours the summary pill (`data-tone`): `on` as success, `blocked` as a
+ * warning, and `off` and `unavailable` alike in a neutral tone, since both
+ * mean nothing is received.
+ */
 type SummaryTone = 'on' | 'off' | 'blocked' | 'unavailable';
 
 interface PushSummary {

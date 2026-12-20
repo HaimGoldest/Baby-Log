@@ -75,7 +75,7 @@ npm --prefix functions run test
 npm run test:emulators
 ```
 
-Merges to `main` deploy to Firebase Hosting through GitHub Actions, and pull requests get a preview channel. Both use the live database and Cloud Functions, and neither deploys them: deploy `firestore.rules` and `functions/` by hand, before merging a change that needs them (see "Deploying" in `functions/CLAUDE.md`).
+Merges to `main` deploy to Firebase Hosting through GitHub Actions, and pull requests get a preview channel. Both use the live database and Cloud Functions, and neither deploys them: deploy the Firestore rules and indexes and `functions/` by hand, before merging a change that needs them (see "Deploying" in `functions/CLAUDE.md`).
 
 Guidance for Claude Code lives in `CLAUDE.md`, `functions/CLAUDE.md`, `.claude/rules/`, `.claude/skills/` and `.claude/settings.json` (permissions and edit hooks).
 

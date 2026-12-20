@@ -17,6 +17,11 @@ export interface RecipientDirectory {
   babiesOf(userUids: readonly string[]): Promise<Map<string, string[]>>;
   /** Every push registration of these users. */
   registrationsOf(userUids: readonly string[]): Promise<PushRegistration[]>;
+  /**
+   * Every registration of these browsers, whichever user holds it: in
+   * Firestore, a collection-group query on `fid`.
+   */
+  registrationsOfFids(fids: readonly string[]): Promise<PushRegistration[]>;
   deleteRegistrations(registrations: readonly PushRegistration[]): Promise<void>;
 }
 
@@ -44,36 +49,39 @@ export function confirmMembership(
 
 /**
  * One registration per browser to send to. Several users can register the
- * same browser (a shared device, or a sign-out whose cleanup failed); the
- * one who registered it last is the user signed in there now, so only that
- * user's copy counts:
+ * same browser: a shared device, or one whose sign-out cleanup has not
+ * landed yet (offline, the delete stays queued, and the next user gets the
+ * same FID). The one who registered it last is the user signed in there now,
+ * so only that copy counts:
  * - when a recipient holds the latest copy, the browser gets the message;
- * - when an author holds it (or ties with a recipient), the browser is
- *   skipped, so nobody is notified on the device they just wrote from.
+ * - when anyone else holds it, the browser is skipped: an author, so nobody
+ *   is notified on the device they just wrote from, or a user outside the
+ *   family, who must never see its updates;
+ * - a tie with anyone but a recipient skips the browser too.
  *
- * Only recipients' and authors' registrations are passed in, so a browser
- * now used by a third user, who is neither, is still sent to its recipient.
+ * @param copies Every user's registration of the candidate browsers
+ *   (`registrationsOfFids`). A copy left out could hand a browser to the
+ *   wrong user.
+ * @param recipients The users to notify.
  */
 export function selectTargets(
-  recipientRegistrations: readonly PushRegistration[],
-  authorRegistrations: readonly PushRegistration[],
+  copies: readonly PushRegistration[],
+  recipients: ReadonlySet<string>,
 ): PushRegistration[] {
-  const latest = new Map<string, { registration: PushRegistration; byAuthor: boolean }>();
-  const consider = (registration: PushRegistration, byAuthor: boolean): void => {
+  const latest = new Map<string, { registration: PushRegistration; eligible: boolean }>();
+  for (const registration of copies) {
+    const eligible = recipients.has(registration.userUid);
     const current = latest.get(registration.fid);
     const newer =
       !current ||
       registration.updatedAtMs > current.registration.updatedAtMs ||
-      (registration.updatedAtMs === current.registration.updatedAtMs && byAuthor);
+      (registration.updatedAtMs === current.registration.updatedAtMs && !eligible);
     if (newer) {
-      latest.set(registration.fid, { registration, byAuthor });
+      latest.set(registration.fid, { registration, eligible });
     }
-  };
-
-  recipientRegistrations.forEach((registration) => { consider(registration, false); });
-  authorRegistrations.forEach((registration) => { consider(registration, true); });
+  }
 
   return [...latest.values()]
-    .filter((entry) => !entry.byAuthor)
+    .filter((entry) => entry.eligible)
     .map((entry) => entry.registration);
 }

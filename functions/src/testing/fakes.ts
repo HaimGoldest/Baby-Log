@@ -16,6 +16,7 @@ export class FakeDirectory implements RecipientDirectory {
   /** The user lists each call asked about, to check what was read. */
   public readonly babiesCalls: string[][] = [];
   public readonly registrationCalls: string[][] = [];
+  public readonly fidCalls: string[][] = [];
 
   constructor(
     private readonly babiesByUser: Readonly<Record<string, string[]>>,
@@ -38,6 +39,13 @@ export class FakeDirectory implements RecipientDirectory {
     this.registrationCalls.push([...userUids]);
     return Promise.resolve(
       this.registrations.filter((registration) => userUids.includes(registration.userUid)),
+    );
+  }
+
+  public registrationsOfFids(fids: readonly string[]): Promise<PushRegistration[]> {
+    this.fidCalls.push([...fids]);
+    return Promise.resolve(
+      this.registrations.filter((registration) => fids.includes(registration.fid)),
     );
   }
 

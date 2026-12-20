@@ -11,6 +11,7 @@ import {
   eventually,
   expectOk,
   runId,
+  setWrite,
   sleep,
   updateWrite,
   type TestUser,
@@ -246,6 +247,65 @@ describe('onBabyUpdated in the emulators', () => {
     const captures = await expectCaptures(family.babyId, 2);
     const events = captures.find((message) => message.data.type === 'event');
     assert.equal(events?.data.body, 'נוספו 2 אירועים חדשים');
+  });
+
+  it('never sends to a browser an outsider registered after a member signed out', async () => {
+    const family = await seedFamily('outsider');
+    const kiosk = family.fid('kiosk');
+    // Bob signed out of a shared kiosk while offline: the delete of his
+    // registration is still queued there, so the document stays.
+    await client.seed({ [`users/${family.bob}/pushRegistrations/kiosk`]: { fid: kiosk, updatedAt: at(1) } });
+
+    await asAlice(arrayWrite(baby(family), { eventsData: { union: [event('e1', alice.uid)] } }));
+    const [first] = await expectCaptures(family.babyId, 1);
+    assert.ok(first);
+    assert.deepEqual([...first.fids].sort(), [...expectedFids(family), kiosk].sort());
+    await eventually('the dead registration to be deleted', async () =>
+      (await client.read(`users/${family.bob}/pushRegistrations/old-laptop`)) === null ? true : undefined,
+    );
+
+    // Eve, outside the family, signs in on the kiosk and turns push on
+    // through the rules, as the app does. Firebase keeps the kiosk's FID.
+    const eve = await client.signUp(`eve-${run}@example.test`);
+    await client.seed({ [`users/${eve.uid}`]: profile(eve.uid, [`baby-eve-${run}`]) });
+    const eveKiosk = `users/${eve.uid}/pushRegistrations/kiosk`;
+    expectOk(
+      await client.commit(
+        [setWrite(client.name(eveKiosk), { fid: kiosk, userAgent: 'kiosk', origin: 'https://example.test' }, ['updatedAt'])],
+        { idToken: eve.idToken },
+      ),
+      'register the kiosk as Eve',
+    );
+
+    await asAlice(arrayWrite(baby(family), { eventsData: { union: [event('e2', alice.uid, 'private note')] } }));
+    const captures = await expectCaptures(family.babyId, 2);
+    const second = captures.find((message) => message.data.tag === 'event-e2');
+    assert.ok(second);
+    assert.deepEqual([...second.fids].sort(), [family.fid('bob-phone'), family.fid('desktop')].sort());
+    // FCM never reported the kiosk as gone, so both copies stay.
+    assert.notEqual(await client.read(`users/${family.bob}/pushRegistrations/kiosk`), null);
+    assert.notEqual(await client.read(eveKiosk), null);
+  });
+
+  it('checks every browser when there are more than one query can match (30)', async () => {
+    const family = await seedFamily('many');
+    // Bob's 36 browsers take two collection-group queries. The kiosk, which a
+    // user outside the family registered after him, falls in the second.
+    const extras = Array.from({ length: 31 }, (_, index) => family.fid(`extra-${String(index)}`));
+    const outsider = `outsider-many-${run}`;
+    await client.seed({
+      ...Object.fromEntries(
+        extras.map((fid, index) => [`users/${family.bob}/pushRegistrations/extra-${String(index)}`, { fid, updatedAt: at(1) }]),
+      ),
+      [`users/${family.bob}/pushRegistrations/kiosk`]: { fid: family.fid('kiosk'), updatedAt: at(1) },
+      [`users/${outsider}/pushRegistrations/kiosk`]: { fid: family.fid('kiosk'), updatedAt: at(2) },
+    });
+
+    await asAlice(arrayWrite(baby(family), { eventsData: { union: [event('e1', alice.uid)] } }));
+
+    const [message] = await expectCaptures(family.babyId, 1);
+    assert.ok(message);
+    assert.deepEqual([...message.fids].sort(), [...expectedFids(family), ...extras].sort());
   });
 
   it('includes the author for an item without createdByUid, from an older app version', async () => {

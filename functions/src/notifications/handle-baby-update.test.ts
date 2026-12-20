@@ -49,7 +49,8 @@ describe('handleBabyUpdate', () => {
     for (const after of edits) {
       assert.deepEqual(await handleBabyUpdate(BABY_ID, before, after, deps), { status: 'no-additions' });
     }
-    assert.equal(deps.directory.babiesCalls.length + deps.directory.registrationCalls.length, 0);
+    const { babiesCalls, registrationCalls, fidCalls } = deps.directory;
+    assert.equal(babiesCalls.length + registrationCalls.length + fidCalls.length, 0);
     assert.equal(deps.transport.messages.length, 0);
   });
 
@@ -128,8 +129,59 @@ describe('handleBabyUpdate', () => {
 
     await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, deps);
 
-    assert.deepEqual(deps.directory.registrationCalls, [['partner', 'grandma', 'author']]);
+    // The recipients' browsers, then every user's copy of them.
+    assert.deepEqual(deps.directory.registrationCalls, [['partner', 'grandma']]);
+    assert.deepEqual(deps.directory.fidCalls, [['fid-tablet', 'fid-phone']]);
     assert.deepEqual(sentFids(deps.transport), ['fid-phone']);
+  });
+
+  it('never sends to a browser an outsider registered after a member signed out', async () => {
+    // The partner signed out of the kiosk offline, so its delete is still
+    // queued; then a user outside the family signed in there and turned push
+    // on. Firebase gave them the same FID.
+    const partnerStaleCopy = registration('partner', 'fid-kiosk', 1_000);
+    const outsiderCopy = registration('outsider', 'fid-kiosk', 2_000);
+    const deps = family(
+      [
+        registration('partner', 'fid-partner'),
+        partnerStaleCopy,
+        registration('grandma', 'fid-grandma'),
+        outsiderCopy,
+      ],
+      { author: [BABY_ID], partner: [BABY_ID], grandma: [BABY_ID], outsider: ['baby-elsewhere'] },
+    );
+    const after = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e1', 'author', 'האכלה', 'note')] });
+
+    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, deps);
+
+    assert.deepEqual(outcome, {
+      status: 'sent',
+      added: 1,
+      type: 'event',
+      recipients: 2,
+      targets: 2,
+      delivered: 2,
+      failed: 0,
+      pruned: 0,
+    });
+    assert.deepEqual(sentFids(deps.transport), ['fid-grandma', 'fid-partner']);
+    assert.deepEqual(deps.directory.fidCalls, [['fid-partner', 'fid-kiosk', 'fid-grandma']]);
+    // Only the family's profiles are read; both kiosk copies stay.
+    assert.deepEqual(deps.directory.babiesCalls, [['partner', 'grandma']]);
+    assert.deepEqual(deps.directory.deleted, []);
+  });
+
+  it('reports no targets when an outsider now holds the only recipient browser', async () => {
+    const deps = family([
+      registration('partner', 'fid-kiosk', 1_000),
+      registration('outsider', 'fid-kiosk', 2_000),
+    ]);
+    const after = babyDoc({ usersUids: ['author', 'partner'], eventsData: [eventDoc('e1', 'author')] });
+
+    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: ['author', 'partner'] }), after, deps);
+
+    assert.deepEqual(outcome, { status: 'no-targets', added: 1, type: 'event', recipients: 1 });
+    assert.equal(deps.transport.messages.length, 0);
   });
 
   it('reports no targets when no recipient has a browser of their own', async () => {
@@ -145,9 +197,11 @@ describe('handleBabyUpdate', () => {
   it('deletes every copy of a browser FCM reports as gone, and nothing else', async () => {
     const goneCopy = registration('partner', 'fid-gone', 2_000, 'partner-gone');
     const staleAuthorCopy = registration('author', 'fid-gone', 1_000, 'author-gone');
+    const staleOutsiderCopy = registration('outsider', 'fid-gone', 500, 'outsider-gone');
     const deps = family([
       goneCopy,
       staleAuthorCopy,
+      staleOutsiderCopy,
       registration('partner', 'fid-bad-payload'),
       registration('grandma', 'fid-grandma'),
     ]);
@@ -170,9 +224,9 @@ describe('handleBabyUpdate', () => {
       targets: 3,
       delivered: 1,
       failed: 2,
-      pruned: 2,
+      pruned: 3,
     });
-    assert.deepEqual(deps.directory.deleted, [goneCopy, staleAuthorCopy]);
+    assert.deepEqual(deps.directory.deleted, [goneCopy, staleAuthorCopy, staleOutsiderCopy]);
   });
 
   it('sends one summary for several items added in one update', async () => {

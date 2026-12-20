@@ -35,7 +35,8 @@ export type BabyUpdateOutcome =
  * 1. diffs the three lists by uid, and stops unless something was added;
  * 2. builds one notification (the item, or a summary of several);
  * 3. picks the members other than the authors who still list the baby;
- * 4. picks one registration per browser, skipping browsers an author holds;
+ * 4. reads the recipients' browsers, then every user's registration of them,
+ *    and keeps the browsers a recipient registered last;
  * 5. sends, then deletes the registrations FCM reports as gone.
  *
  * @param before The document data before the update (`undefined` if absent).
@@ -66,12 +67,12 @@ export async function handleBabyUpdate(
     return { status: 'no-recipients', ...summary };
   }
 
-  const recipientSet = new Set(recipients);
-  const registrations = await directory.registrationsOf([...recipients, ...authors]);
-  const targets = selectTargets(
-    registrations.filter((registration) => recipientSet.has(registration.userUid)),
-    registrations.filter((registration) => authors.has(registration.userUid)),
-  );
+  // Whoever registered a browser last holds it now, whether or not they
+  // belong to this baby, so every user's copy is read, not only the family's.
+  const owned = await directory.registrationsOf(recipients);
+  const fids = [...new Set(owned.map((registration) => registration.fid))];
+  const copies = fids.length ? await directory.registrationsOfFids(fids) : [];
+  const targets = selectTargets(copies, new Set(recipients));
   if (!targets.length) {
     return { status: 'no-targets', ...summary, recipients: recipients.length };
   }
@@ -82,9 +83,9 @@ export async function handleBabyUpdate(
     toFcmData(push),
   );
 
-  // Every copy of a dead FID goes, including stale copies and authors' ones.
+  // Every copy of a dead FID goes, whichever user holds it.
   const gone = new Set(report.unregisteredFids);
-  const stale = registrations.filter((registration) => gone.has(registration.fid));
+  const stale = copies.filter((registration) => gone.has(registration.fid));
   if (stale.length) {
     await directory.deleteRegistrations(stale);
   }

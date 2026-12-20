@@ -1,7 +1,9 @@
 import {
   Timestamp,
   type CollectionReference,
+  type DocumentReference,
   type Firestore,
+  type QueryDocumentSnapshot,
 } from 'firebase-admin/firestore';
 import { PUSH_REGISTRATIONS_COLLECTION, USERS_COLLECTION } from './collections';
 import { stringList } from './model';
@@ -9,6 +11,10 @@ import type { PushRegistration, RecipientDirectory } from './recipients';
 
 /** Firestore's limit of writes per batch. */
 const BATCH_LIMIT = 500;
+/** Firestore's limit of values in one `in` filter. */
+const IN_FILTER_LIMIT = 30;
+/** The only registration fields the pipeline reads. */
+const REGISTRATION_FIELDS = ['fid', 'updatedAt'] as const;
 
 /** Reads profiles and push registrations with the Admin SDK (rules do not apply). */
 export class FirestoreDirectory implements RecipientDirectory {
@@ -32,23 +38,37 @@ export class FirestoreDirectory implements RecipientDirectory {
   public async registrationsOf(userUids: readonly string[]): Promise<PushRegistration[]> {
     const perUser = await Promise.all(
       [...new Set(userUids)].map(async (userUid) => {
-        const snapshot = await this.registrations(userUid).get();
-        return snapshot.docs.flatMap((doc): PushRegistration[] => {
-          const fid: unknown = doc.get('fid');
-          const updatedAt: unknown = doc.get('updatedAt');
-          if (typeof fid !== 'string' || !fid) {
-            return [];
-          }
-          return [{
-            userUid,
-            docId: doc.id,
-            fid,
-            updatedAtMs: updatedAt instanceof Timestamp ? updatedAt.toMillis() : 0,
-          }];
-        });
+        const snapshot = await this.registrations(userUid).select(...REGISTRATION_FIELDS).get();
+        return snapshot.docs.flatMap((doc) => toRegistration(doc, userUid));
       }),
     );
     return perUser.flat();
+  }
+
+  /**
+   * Needs the collection-group index on `pushRegistrations.fid` in
+   * `firestore.indexes.json`; without it the query fails, and nothing is sent.
+   */
+  public async registrationsOfFids(fids: readonly string[]): Promise<PushRegistration[]> {
+    const unique = [...new Set(fids)];
+    const chunks: string[][] = [];
+    for (let start = 0; start < unique.length; start += IN_FILTER_LIMIT) {
+      chunks.push(unique.slice(start, start + IN_FILTER_LIMIT));
+    }
+    const perChunk = await Promise.all(
+      chunks.map(async (chunk) => {
+        const snapshot = await this.db
+          .collectionGroup(PUSH_REGISTRATIONS_COLLECTION)
+          .where('fid', 'in', chunk)
+          .select(...REGISTRATION_FIELDS)
+          .get();
+        return snapshot.docs.flatMap((doc) => {
+          const userUid = ownerOf(doc.ref);
+          return userUid ? toRegistration(doc, userUid) : [];
+        });
+      }),
+    );
+    return perChunk.flat();
   }
 
   public async deleteRegistrations(registrations: readonly PushRegistration[]): Promise<void> {
@@ -67,4 +87,32 @@ export class FirestoreDirectory implements RecipientDirectory {
       .doc(userUid)
       .collection(PUSH_REGISTRATIONS_COLLECTION);
   }
+}
+
+/** The registration a document holds, or none when it has no usable FID. */
+function toRegistration(doc: QueryDocumentSnapshot, userUid: string): PushRegistration[] {
+  const fid: unknown = doc.get('fid');
+  const updatedAt: unknown = doc.get('updatedAt');
+  if (typeof fid !== 'string' || !fid) {
+    return [];
+  }
+  return [{
+    userUid,
+    docId: doc.id,
+    fid,
+    updatedAtMs: updatedAt instanceof Timestamp ? updatedAt.toMillis() : 0,
+  }];
+}
+
+/**
+ * The uid of the user whose `users/{uid}/pushRegistrations` holds the
+ * document, or null for a `pushRegistrations` collection anywhere else.
+ */
+function ownerOf(ref: DocumentReference): string | null {
+  const user = ref.parent.parent;
+  if (!user) {
+    return null;
+  }
+  const users = user.parent;
+  return users.id === USERS_COLLECTION && users.parent === null ? user.id : null;
 }

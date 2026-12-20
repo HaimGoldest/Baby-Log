@@ -174,12 +174,21 @@ export class PushNotificationsService {
       if (permission !== 'granted' || !(await this.checkSupport())) return;
 
       const fid = await this.registerBrowser(false);
+      const registrationId = await registrationIdOf(fid);
+      if (session !== this.session) {
+        // Signed out meanwhile. Nothing was saved for the user, so only FCM's
+        // registration is left to undo.
+        await settleWithin(
+          this.unregisterFromFcm(),
+          PushNotificationsService.RELEASE_TIMEOUT_MS,
+        );
+        return;
+      }
       // The browser is registered again, so an unregister left over from an
       // earlier sign-out must not undo it.
       this.setUnregisterPending(false);
-      if (session !== this.session) return;
 
-      await this.adopt(userUid, fid, true);
+      await this.adopt({ userUid, registrationId }, fid, true);
     });
   }
 
@@ -197,8 +206,10 @@ export class PushNotificationsService {
   /**
    * Removes this browser's registration for the user who is signing out.
    * SessionStore calls it first, while the user's credentials still allow
-   * deleting the document. Waits `RELEASE_TIMEOUT_MS` at most, so signing out
-   * offline never hangs. Never rejects.
+   * deleting the document. That includes a registration still being saved
+   * by `enable`, which `adopt` remembers before it waits for the write.
+   * Waits `RELEASE_TIMEOUT_MS` at most, so signing out offline never hangs.
+   * Never rejects.
    */
   public async releaseDevice(): Promise<void> {
     const device = this.currentDevice();
@@ -219,22 +230,30 @@ export class PushNotificationsService {
    */
   private async release(device: DeviceRegistration): Promise<void> {
     this.storeDevice(null);
-    this.setUnregisterPending(true);
 
     const deleted = this.registrations
       .delete(device.userUid, device.registrationId)
       .catch((err: unknown) =>
         console.error('Failed to delete the push registration:', err),
       );
-    const unregistered = this.messaging.unregister().then(
+
+    await settleWithin(
+      Promise.all([deleted, this.unregisterFromFcm()]),
+      PushNotificationsService.RELEASE_TIMEOUT_MS,
+    );
+  }
+
+  /**
+   * Unregisters this browser from FCM. It is marked pending first, so if it
+   * cannot finish (offline), the next start or reconnect tries again. Never
+   * rejects.
+   */
+  private unregisterFromFcm(): Promise<void> {
+    this.setUnregisterPending(true);
+    return this.messaging.unregister().then(
       () => this.setUnregisterPending(false),
       (err: unknown) =>
         console.warn('Failed to unregister from FCM; will retry online:', err),
-    );
-
-    await settleWithin(
-      Promise.all([deleted, unregistered]),
-      PushNotificationsService.RELEASE_TIMEOUT_MS,
     );
   }
 
@@ -273,8 +292,9 @@ export class PushNotificationsService {
         if (!(await this.checkSupport())) return;
 
         const fid = await this.registerBrowser(true);
+        const registrationId = await registrationIdOf(fid);
         if (session === this.session) {
-          await this.adopt(userUid, fid, false);
+          await this.adopt({ userUid, registrationId }, fid, false);
         }
       } catch (err) {
         console.error('Failed to refresh the push registration:', err);
@@ -342,45 +362,63 @@ export class PushNotificationsService {
   }
 
   /**
-   * Records `fid` as this browser's registration for the user. It saves the
-   * document and remembers the registration locally. When the FID has changed,
-   * it deletes the old document, since FCM no longer delivers to that FID.
+   * Records `fid` as this browser's registration for the user. It remembers
+   * the registration locally, then saves the document. When the FID has
+   * changed, it deletes the old document, since FCM no longer delivers to
+   * that FID. Callers check that their session is still current just before,
+   * with no await in between.
+   *
+   * The registration is remembered before the write is awaited, so that a
+   * sign-out meanwhile (`releaseDevice`) finds it and removes both halves,
+   * while the user may still delete the document. Its result is then
+   * dropped.
    * @param confirm Wait for the server to accept the write, so that a
-   *   rejected write fails the caller. A write that is only slow (offline)
-   *   counts as done after `SAVE_TIMEOUT_MS`: the SDK keeps it queued.
+   *   rejected write forgets the registration again and fails the caller. A
+   *   write that is only slow (offline) counts as done after
+   *   `SAVE_TIMEOUT_MS`: the SDK keeps it queued.
    */
   private async adopt(
-    userUid: string,
+    device: DeviceRegistration,
     fid: string,
     confirm: boolean,
   ): Promise<void> {
-    const registrationId = await registrationIdOf(fid);
-    const saved = this.registrations.save(userUid, registrationId, {
-      fid,
-      userAgent: navigator.userAgent.slice(
-        0,
-        PushNotificationsService.USER_AGENT_MAX,
-      ),
-      origin: location.origin.slice(0, PushNotificationsService.ORIGIN_MAX),
-    });
+    const previous = this.device();
+    this.storeDevice(device);
+    const saved = this.registrations.save(
+      device.userUid,
+      device.registrationId,
+      {
+        fid,
+        userAgent: navigator.userAgent.slice(
+          0,
+          PushNotificationsService.USER_AGENT_MAX,
+        ),
+        origin: location.origin.slice(0, PushNotificationsService.ORIGIN_MAX),
+      },
+    );
 
     if (confirm) {
-      await settleWithin(saved, PushNotificationsService.SAVE_TIMEOUT_MS);
+      try {
+        await settleWithin(saved, PushNotificationsService.SAVE_TIMEOUT_MS);
+      } catch (err) {
+        // Released meanwhile, so there is nothing to undo or report.
+        if (!this.isCurrent(device)) return;
+        this.storeDevice(previous);
+        throw err;
+      }
+      if (!this.isCurrent(device)) return;
     } else {
       saved.catch((err: unknown) =>
         console.error('Failed to save the push registration:', err),
       );
     }
 
-    const previous = this.device();
-    this.storeDevice({ userUid, registrationId });
-
     if (
-      previous?.userUid === userUid &&
-      previous.registrationId !== registrationId
+      previous?.userUid === device.userUid &&
+      previous.registrationId !== device.registrationId
     ) {
       this.registrations
-        .delete(userUid, previous.registrationId)
+        .delete(device.userUid, previous.registrationId)
         .catch((err: unknown) =>
           console.error('Failed to delete the old push registration:', err),
         );
@@ -436,8 +474,12 @@ export class PushNotificationsService {
     const device = this.currentDevice();
     if (this.isBusy() || !device) return;
 
-    if ((await registrationIdOf(fid)) !== device.registrationId) {
-      await this.adopt(device.userUid, fid, false);
+    const session = this.session;
+    const registrationId = await registrationIdOf(fid);
+    if (session !== this.session || !this.isCurrent(device)) return;
+
+    if (registrationId !== device.registrationId) {
+      await this.adopt({ userUid: device.userUid, registrationId }, fid, false);
     }
   }
 
@@ -506,6 +548,18 @@ export class PushNotificationsService {
   private currentDevice(): DeviceRegistration | null {
     const device = this.device();
     return device && device.userUid === this.userUid() ? device : null;
+  }
+
+  /**
+   * Whether `device` is still this browser's registration: no release, other
+   * tab or newer registration has replaced it.
+   */
+  private isCurrent(device: DeviceRegistration): boolean {
+    const current = this.device();
+    return (
+      current?.userUid === device.userUid &&
+      current.registrationId === device.registrationId
+    );
   }
 
   private detectCapability(): PushCapability {
