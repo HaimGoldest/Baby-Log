@@ -6,6 +6,7 @@
     npm run icons:generate                                   # from assets-source/logo.jpeg
     npm run icons:generate -- -Source C:\path\to\logo.png
     npm run icons:generate -- -Source C:\path\to\logo.png -MaskableScale 0.8
+    npm run icons:generate -- -FaviconCrop 373,138,320
 
   Give a square PNG or JPG of at least 512x512 (1024x1024 is ideal). Every
   output is written in one run, so replacing the image never leaves the set
@@ -16,7 +17,18 @@
                                   diameter (the safe zone) is sure to show
     apple-touch-icon.png          180x180, opaque: iOS turns transparency black
                                   and rounds the corners itself
-    src/favicon.ico               16, 32 and 48px frames for browser tabs
+    src/favicon.ico               16, 32 and 48px frames for browser tabs, cut
+                                  from -FaviconCrop (below)
+
+  A browser tab draws the favicon at 16px, where the whole logo is a smudge,
+  so the favicon is cut from -FaviconCrop: a square of the source given as
+  x,y,side in source pixels. The default frames the baby's head in
+  assets-source/logo.jpeg. The square is masked to its inscribed circle, with
+  fully transparent corners and an anti-aliased rim, and the 16px frame is
+  lightly sharpened. A new logo needs a new crop; -FaviconCrop full draws the
+  whole image instead, unmasked. After the favicon changes, bump the ?v= on
+  its link in src/index.html: browsers keep tab icons in a store of their
+  own, keyed by URL, and may not fetch the same URL again.
 
   Full-bleed artwork, whose background runs to the edges with the subject
   inside the safe zone, keeps the default -MaskableScale 1.0: the maskable
@@ -35,13 +47,17 @@ param(
   [string]$Favicon = 'src/favicon.ico',
   [ValidateRange(0.5, 1.0)]
   [double]$MaskableScale = 1.0,
-  [string]$Background = ''
+  [string]$Background = '',
+  [string]$FaviconCrop = '373,138,320'
 )
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $FaviconSizes = @(16, 32, 48)
+# Unsharp-mask strength for the 16px favicon frame, which scaling leaves
+# soft. Larger frames are left as drawn: sharpening gives them halos.
+$FaviconSharpen = 0.5
 $Transparent = [System.Drawing.Color]::Transparent
 
 # Resolves against the PowerShell location; .NET resolves relative paths
@@ -81,8 +97,28 @@ function Get-EdgeColor($logo) {
   return [System.Drawing.Color]::FromArgb(255, $channels[0], $channels[1], $channels[2])
 }
 
-# Draws the logo centred on a square canvas, scaled to $scale of its side.
-function New-IconBitmap($logo, [int]$size, [double]$scale, $fill) {
+# The favicon's source square from -FaviconCrop ('x,y,side', or 'full' for
+# the whole image, which returns $null). Commas or spaces separate the
+# numbers, so the value works from npm and from a PowerShell array alike.
+function Get-FaviconRect($logo, [string]$crop) {
+  if ($crop -eq 'full') { return $null }
+  $parts = @($crop.Trim() -split '[,\s]+')
+  if ($parts.Count -ne 3 -or @($parts | Where-Object { $_ -notmatch '^\d+$' }).Count) {
+    throw "-FaviconCrop takes x,y,side in source pixels, or full; got '$crop'."
+  }
+  $x, $y, $side = $parts | ForEach-Object { [int]$_ }
+  # Smaller than the largest frame would mean upscaling it.
+  $minSide = ($FaviconSizes | Measure-Object -Maximum).Maximum
+  if ($side -lt $minSide -or $x + $side -gt $logo.Width -or $y + $side -gt $logo.Height) {
+    throw ("-FaviconCrop {0} must be at least {1}px and lie inside the {2}x{3} source." -f $crop, $minSide, $logo.Width, $logo.Height)
+  }
+  return New-Object System.Drawing.Rectangle($x, $y, $side, $side)
+}
+
+# Draws the logo, or its $crop rectangle, centred on a square canvas, scaled
+# to $scale of its side.
+function New-IconBitmap($logo, [int]$size, [double]$scale, $fill, $crop = $null) {
+  if (-not $crop) { $crop = New-Object System.Drawing.Rectangle(0, 0, $logo.Width, $logo.Height) }
   $canvas = New-Object System.Drawing.Bitmap($size, $size)
   $g = [System.Drawing.Graphics]::FromImage($canvas)
   $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
@@ -96,9 +132,80 @@ function New-IconBitmap($logo, [int]$size, [double]$scale, $fill) {
   $attributes = New-Object System.Drawing.Imaging.ImageAttributes
   $attributes.SetWrapMode([System.Drawing.Drawing2D.WrapMode]::TileFlipXY)
   $target = New-Object System.Drawing.Rectangle($offset, $offset, $side, $side)
-  $g.DrawImage($logo, $target, 0, 0, $logo.Width, $logo.Height, [System.Drawing.GraphicsUnit]::Pixel, $attributes)
+  $g.DrawImage($logo, $target, $crop.X, $crop.Y, $crop.Width, $crop.Height, [System.Drawing.GraphicsUnit]::Pixel, $attributes)
   $g.Dispose()
   return $canvas
+}
+
+# Unsharp mask: moves each pixel's colour away from the mean of its 3x3
+# neighbourhood (edges clamped) by $amount. Alpha is kept.
+function Invoke-Sharpen($bitmap, [double]$amount) {
+  $size = $bitmap.Width
+  $max = $size - 1
+  $source = New-Object 'System.Drawing.Color[,]' $size, $size
+  for ($y = 0; $y -lt $size; $y++) {
+    for ($x = 0; $x -lt $size; $x++) { $source[$x, $y] = $bitmap.GetPixel($x, $y) }
+  }
+  for ($y = 0; $y -lt $size; $y++) {
+    for ($x = 0; $x -lt $size; $x++) {
+      $sum = @(0, 0, 0)
+      for ($dy = -1; $dy -le 1; $dy++) {
+        for ($dx = -1; $dx -le 1; $dx++) {
+          $near = $source[[Math]::Min($max, [Math]::Max(0, $x + $dx)), [Math]::Min($max, [Math]::Max(0, $y + $dy))]
+          $sum[0] += $near.R; $sum[1] += $near.G; $sum[2] += $near.B
+        }
+      }
+      $pixel = $source[$x, $y]
+      $channels = @($pixel.R, $pixel.G, $pixel.B)
+      for ($i = 0; $i -lt 3; $i++) {
+        $value = $channels[$i] + $amount * ($channels[$i] - $sum[$i] / 9)
+        $channels[$i] = [Math]::Min(255, [Math]::Max(0, [int][Math]::Round($value)))
+      }
+      $bitmap.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($pixel.A, $channels[0], $channels[1], $channels[2]))
+    }
+  }
+}
+
+# Masks the bitmap to its inscribed circle. Pixels wholly outside become fully
+# transparent, and each pixel on the rim keeps the share of it the circle
+# covers, sampled on an 8x8 grid, so the edge is smooth on any tab colour.
+# Colour channels are kept, so a rim pixel blends its own colour into the tab
+# and shows no dark or light fringe.
+function Set-CircleMask($bitmap) {
+  $radius = $bitmap.Width / 2.0
+  # Half a pixel's diagonal: pixels whose centre is further than this from the
+  # circle lie wholly inside or wholly outside it.
+  $reach = [Math]::Sqrt(2) / 2
+  for ($y = 0; $y -lt $bitmap.Height; $y++) {
+    for ($x = 0; $x -lt $bitmap.Width; $x++) {
+      $distance = [Math]::Sqrt([Math]::Pow($x + 0.5 - $radius, 2) + [Math]::Pow($y + 0.5 - $radius, 2))
+      if ($distance -le $radius - $reach) { continue }
+      $covered = 0
+      if ($distance -lt $radius + $reach) {
+        for ($sy = 0; $sy -lt 8; $sy++) {
+          for ($sx = 0; $sx -lt 8; $sx++) {
+            $dx = $x + ($sx + 0.5) / 8 - $radius
+            $dy = $y + ($sy + 0.5) / 8 - $radius
+            if ($dx * $dx + $dy * $dy -le $radius * $radius) { $covered++ }
+          }
+        }
+      }
+      $pixel = $bitmap.GetPixel($x, $y)
+      $alpha = [int][Math]::Round($pixel.A * $covered / 64)
+      $bitmap.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($alpha, $pixel.R, $pixel.G, $pixel.B))
+    }
+  }
+}
+
+# One favicon frame: the crop drawn at $size, then, unless it is the whole
+# image, sharpened at 16px and masked to a circle.
+function New-FaviconBitmap($logo, [int]$size, $crop) {
+  $bitmap = New-IconBitmap $logo $size 1.0 $Transparent $crop
+  if ($crop) {
+    if ($size -eq 16) { Invoke-Sharpen $bitmap $FaviconSharpen }
+    Set-CircleMask $bitmap
+  }
+  return $bitmap
 }
 
 function Save-Icon($logo, [string]$name, [int]$size, [double]$scale, $fill) {
@@ -108,9 +215,9 @@ function Save-Icon($logo, [string]$name, [int]$size, [double]$scale, $fill) {
   Write-Host ("{0,-24} {1}x{1}" -f $name, $size)
 }
 
-# The logo drawn at one size, as PNG bytes.
-function ConvertTo-PngBytes($logo, [int]$size) {
-  $bitmap = New-IconBitmap $logo $size 1.0 $Transparent
+# One favicon frame as 32-bit RGBA PNG bytes.
+function ConvertTo-PngBytes($logo, [int]$size, $crop) {
+  $bitmap = New-FaviconBitmap $logo $size $crop
   $stream = New-Object IO.MemoryStream
   $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
   $bitmap.Dispose()
@@ -129,9 +236,9 @@ function Write-IcoEntry($writer, [int]$size, [int]$length, [int]$offset) {
 }
 
 # Writes a multi-size .ico with PNG frames, which every current browser reads.
-function Save-Favicon($logo, [string]$path) {
+function Save-Favicon($logo, [string]$path, $crop) {
   $frames = New-Object 'System.Collections.Generic.List[byte[]]'
-  foreach ($size in $FaviconSizes) { $frames.Add((ConvertTo-PngBytes $logo $size)) }
+  foreach ($size in $FaviconSizes) { $frames.Add((ConvertTo-PngBytes $logo $size $crop)) }
 
   $writer = New-Object IO.BinaryWriter([IO.File]::Create($path))
   # ICONDIR: reserved, type 1 (icon), frame count.
@@ -143,13 +250,16 @@ function Save-Favicon($logo, [string]$path) {
   }
   foreach ($frame in $frames) { $writer.Write($frame) }
   $writer.Dispose()
-  Write-Host ("{0,-24} {1}" -f (Split-Path $path -Leaf), ($FaviconSizes -join ', '))
+  $from = if ($crop) { "circle cut from {0},{1},{2}" -f $crop.X, $crop.Y, $crop.Width } else { 'whole image' }
+  Write-Host ("{0,-24} {1} ({2})" -f (Split-Path $path -Leaf), ($FaviconSizes -join ', '), $from)
 }
 
 $logo = Read-Logo $Source
 if ($logo.Width -lt 512) {
   Write-Warning "Source is $($logo.Width)px wide: the 512px icons are upscaled and will look soft."
 }
+# Checked before anything is written, so a bad crop leaves every icon as it was.
+$faviconRect = Get-FaviconRect $logo $FaviconCrop
 
 $OutDir = Resolve-OutputPath $OutDir
 New-Item -ItemType Directory -Force $OutDir | Out-Null
@@ -163,5 +273,5 @@ Save-Icon $logo 'icon-512.png' 512 1.0 $Transparent
 Save-Icon $logo 'icon-maskable-192.png' 192 $MaskableScale $solid
 Save-Icon $logo 'icon-maskable-512.png' 512 $MaskableScale $solid
 Save-Icon $logo 'apple-touch-icon.png' 180 1.0 $solid
-Save-Favicon $logo (Resolve-OutputPath $Favicon)
+Save-Favicon $logo (Resolve-OutputPath $Favicon) $faviconRect
 $logo.Dispose()

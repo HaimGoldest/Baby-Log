@@ -15,13 +15,13 @@ paths:
 - `AppUpdateService` (`core/pwa/app-update.service.ts`) watches version events, checks again when the app resumes, and asks for a reload through `NotificationService.prompt`. It also prompts when the worker reports an unrecoverable state.
 - In `ngsw-config.json`, the app shell and bundles prefetch, `/assets/images/**` prefetch, and Google Fonts load lazily. `navigationUrls` excludes `/__/auth/**`, Firebase's auth handler; keep that exclusion.
 - Cache headers in `firebase.json`:
-  - `no-cache` for SPA routes, `index.html`, `manifest.webmanifest`, `robots.txt`, `ngsw.json` and the worker scripts;
+  - `no-cache` for SPA routes, `index.html`, `manifest.webmanifest`, `robots.txt`, `favicon.ico`, `ngsw.json` and the worker scripts;
   - `public, max-age=31536000, immutable` for the hashed `main|polyfills|chunk|styles-*.js/css` bundles.
 
   Header rules match the request path **before** rewrites, which is why SPA routes need their own `^/([^.]*|…)$` pattern. A new unhashed file served from the root needs its own `no-cache` entry.
 - `src/index.html` has an inline script that applies the cached theme before the first paint. It reads the localStorage key `baby-log.theme`, which must equal `ThemeService.STORAGE_KEY`, so change both together.
 - Production builds inline the Google Fonts CSS into `index.html`; at runtime only `fonts.gstatic.com` files load.
 - Icons and brand images are generated, never edited by hand. Run these from PowerShell:
-  - `npm run icons:generate` builds the icons in `src/assets/icons/` and `src/favicon.ico` from `assets-source/logo.jpeg`;
+  - `npm run icons:generate` builds the icons in `src/assets/icons/` and `src/favicon.ico` from `assets-source/logo.jpeg`. The other icons use the whole image, but the favicon is a circle cut around the baby's head (`-FaviconCrop x,y,side` in source pixels) so the face still reads at 16px; a new logo needs a new crop. When the favicon changes, bump the `?v=` on its link in `src/index.html`, since browsers keep tab icons in a store of their own, keyed by URL;
   - `npm run images:generate` builds the login logo and link-preview image from `assets-source/logo-with-text.jpeg`.
 - `src/manifest.webmanifest` holds the installed app's name, colours and icons.
