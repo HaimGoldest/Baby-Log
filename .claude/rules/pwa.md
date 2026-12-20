@@ -13,12 +13,7 @@ paths:
 # PWA, service worker and hosting
 
 - `src/app/core/pwa/provide-app-service-worker.ts` registers the service worker only in production builds (`!isDevMode()`, `registerWhenStable:30000`). `ng serve` never runs it, so check PWA behaviour on a production build served by the hosting emulator.
-- The worker is one script, `src/babylog-sw.js` (copied by `angular.json` assets): it runs `importScripts('./ngsw-worker.js')`, so Angular's caching and updates work unchanged, and adds the push handlers. A scope holds a single worker, so never register a second one (such as `firebase-messaging-sw.js`). Push messages are data-only (`title`, `body`, `route`, `babyId`, `tag`, `type`):
-  - `push` shows an RTL Hebrew notification, unless an app window is visible;
-  - `notificationclick` focuses an open window and posts `{ type: 'PUSH_NAVIGATE', route }`, which `PushNavigationService` turns into a router navigation; with no window open, it opens one on the route.
-
-  Both sides accept only `/baby-events`, `/growth-tracking` and `/milestones`. Keep that list in step with the routes the Cloud Function sends (`functions/src/notifications/formatter.ts`). The `?babyId=` on them is applied by `babyLinkGuard` (see `angular.md`).
-- `PushNotificationsService` (`core/pwa/push-notifications.service.ts`) owns push in this browser: it handles the preferences panel's toggle, re-registers at each session start, and removes the registration on sign-out (see `firebase-data.md`). Turning push on registers the worker at once if the app has not yet.
+- The worker is one script, `src/babylog-sw.js` (copied by `angular.json` assets). It runs `importScripts('./ngsw-worker.js')`, so Angular's caching and updates work unchanged, and adds the push notification handlers. A scope holds a single worker, so never register a second one. Push itself is described in `push-notifications.md`.
 - `AppUpdateService` (`core/pwa/app-update.service.ts`) watches version events, checks again when the app resumes, and asks for a reload through `NotificationService.prompt`. It also prompts when the worker reports an unrecoverable state.
 - In `ngsw-config.json`, the app shell and bundles prefetch (except `babylog-sw.js`, which the browser updates itself), `/assets/images/**` prefetch, and Google Fonts load lazily. `navigationUrls` excludes `/__/auth/**`, Firebase's auth handler; keep that exclusion.
 - Cache headers in `firebase.json`:

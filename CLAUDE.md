@@ -67,7 +67,9 @@ Data flows one way: Firebase SDK → `FireStoreHelperService` → stateless gate
   - `styling.md`: SCSS, templates, themes, RTL, accessibility;
   - `angular.md`: components, naming, strings, routing, mixed-direction text;
   - `firebase-data.md`: data model, writes, auth, emulators;
-  - `pwa.md`: service worker, hosting headers, icons.
+  - `pwa.md`: service worker, hosting headers, icons;
+  - `push-notifications.md`: web push in the browser (registration, the worker's push handlers, the preferences panel).
+- `functions/CLAUDE.md` covers the Cloud Functions workspace and the server half of push: the `onBabyUpdated` trigger, the payload contract, testing and the deployment order.
 - A `CLAUDE.md` inside a feature folder holds an invariant owned by that feature (currently `src/app/features/baby-events/`).
 - Skills:
   - `run-app`: start the app on the emulators and drive it signed in, for UI checks and screenshots;

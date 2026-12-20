@@ -33,7 +33,7 @@ firebase emulators:start --only auth,firestore,storage,functions --import ./fire
 
 The Functions emulator (port 5001) runs the compiled `functions/lib`, so a stale build runs stale code. A missing build logs `Failed to load function definition` while the other emulators keep running. To reload on edits, run `npm --prefix functions run build:watch` as another background task. After a fresh clone, run `npm --prefix functions install` once. Functions also starts the Eventarc (9299) and Cloud Tasks (9499) emulators.
 
-Push notifications never reach FCM from the emulator: `onBabyUpdated` writes each message it would send to the `emulatorPushCaptures` collection (read it in the emulator UI, or over REST with `Authorization: Bearer owner`). A message goes only to members with a `users/{uid}/pushRegistrations` document, and a registration whose `fid` starts with `emulator-unregistered-` fails as unregistered and is deleted.
+Push notifications never reach FCM from the emulator: `onBabyUpdated` writes each message it would send to the `emulatorPushCaptures` collection (read it in the emulator UI, or over REST with `Authorization: Bearer owner`). See "Testing" in `functions/CLAUDE.md`.
 
 ## 3. Sign in, open a page, take a screenshot
 

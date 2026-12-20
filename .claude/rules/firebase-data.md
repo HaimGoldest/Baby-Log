@@ -18,7 +18,7 @@ paths:
 
 # Firebase data layer
 
-Use the modular SDK through `@angular/fire`. Initialisation (Firebase app, Auth, Firestore, Storage, emulator connections) lives only in `src/app/app.config.ts`. Messaging is the exception: `PushMessagingService` loads the SDK on first use and creates its instance only once `isSupported()` is checked, since creating it in a browser without push throws.
+Use the modular SDK through `@angular/fire`. Initialisation (Firebase app, Auth, Firestore, Storage, emulator connections) lives only in `src/app/app.config.ts`. Messaging is the exception: `PushMessagingService` loads the SDK on first use, and creates its instance only after `isSupported()`, because creating it in a browser without push throws.
 
 ## Data model
 
@@ -26,8 +26,7 @@ Use the modular SDK through `@angular/fire`. Initialisation (Firebase app, Auth,
 - **A baby is one document**, and its lists are arrays on it: `eventsData`, `measurementsData` and `milestonesData`. Fields added after launch are optional (`milestonesData?`, `theme?`, `categoryColors?`, `photoUrl?`), so read them with `?? []` or a default.
 - Several users can share a baby through `Baby.usersUids`. Change that list only with `BabiesService.addUser` / `removeUser` (`arrayUnion` / `arrayRemove`), and update a baby with only the fields that changed (`BabiesStore.updateBaby`): writing back a local copy reverts other users' concurrent changes. A baby is deleted only when its last user removes it (`BabiesStore.deleteBaby`).
 - The baby-info page lists the baby's users by watching each one's `users/{uid}` document (`BabyMembersService`). `User.photoUrl` is copied from the Google identity on every app start (`user-reconciler.ts`) so other users can show it.
-- `users/{uid}/pushRegistrations/{id}` holds one document per browser that receives push notifications: `{ fid, updatedAt, userAgent?, origin? }`, with `updatedAt` always `serverTimestamp()`. The Cloud Function `onBabyUpdated` (`functions/src/notifications/`) reads them to notify a baby's other members when an update adds events, measurements or milestones, and deletes the ones FCM reports as gone.
-- The client side of push lives in `core/pwa/push-notifications.service.ts`, which writes through the gateways `PushRegistrationsService` (the documents) and `PushMessagingService` (`register` / `unregister` / `onRegistered` / `onUnregistered` from `@angular/fire/messaging`, which re-exports `firebase/messaging`). A document's id is the hex SHA-256 of its FID. The browser's choice is kept in localStorage (`baby-log.push-device`), so it is per browser and per user. `SessionStore.signOut` first calls `releaseDevice()`, which deletes the document while the user's credentials still allow it and unregisters from FCM, waiting 2.5 s at most. Offline, the delete stays queued for that user, and the unregister is retried at the next online start.
+- `users/{uid}/pushRegistrations/{id}` holds one document per browser that receives push notifications: `{ fid, updatedAt, userAgent?, origin? }`, with the hex SHA-256 of the FID as its id and `updatedAt` always `serverTimestamp()`. The app writes it (`push-notifications.md`), and the Cloud Function `onBabyUpdated` reads and prunes it (`functions/CLAUDE.md`).
 - Items in the three lists carry `createdByUid`, the uid of the user who added them; the function uses it to skip the author. Items added before it existed have none.
 - `firestore.rules` lists the fields each document may hold. **A new field on `User`, `Baby` or a push registration needs a matching rules change**, or its writes are denied.
 - Collection names are constants on the gateway services (`UserService.usersCollection`, `BabiesService.babiesCollection`). Reuse them; never retype the string.
