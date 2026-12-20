@@ -24,6 +24,15 @@ npx ng serve
 
 Use exactly this emulator command, **not** `npm run firebase:emulators`: that one exports on exit and would overwrite the saved emulator data with your test writes. Everything is ready when `http://127.0.0.1:9099` and `http://localhost:4200` both respond.
 
+**To include Cloud Functions,** build them first and add `functions` to `--only`:
+
+```powershell
+npm --prefix functions run build
+firebase emulators:start --only auth,firestore,storage,functions --import ./firebase-emulator-data
+```
+
+The Functions emulator (port 5001) runs the compiled `functions/lib`, so a stale build runs stale code. A missing build logs `Failed to load function definition` while the other emulators keep running. To reload on edits, run `npm --prefix functions run build:watch` as another background task. After a fresh clone, run `npm --prefix functions install` once. Functions also starts the Eventarc (9299) and Cloud Tasks (9499) emulators.
+
 ## 3. Sign in, open a page, take a screenshot
 
 ```powershell
@@ -75,9 +84,9 @@ The helpers are `goto`, `click`, `rightClick`, `eval`, `waitFor`, `setViewport`,
 
 ## Clean up
 
-Stop the background tasks you started. On Windows, stopping the shell task can leave `node` or `java` child processes listening on 4200, 9099, 8080, 9199, 4000, 4400, 4500 or 9150. Find them, then stop only those PIDs:
+Stop the background tasks you started. On Windows, stopping the shell task can leave `node` or `java` child processes listening on 4200, 9099, 8080, 9199, 4000, 4400, 4500 or 9150, and also 5001, 9299 or 9499 when Functions ran. Find them, then stop only those PIDs:
 
 ```powershell
-Get-NetTCPConnection -State Listen -LocalPort 4200,9099,8080,9199,4000,4400,4500,9150 -ErrorAction SilentlyContinue |
+Get-NetTCPConnection -State Listen -LocalPort 4200,9099,8080,9199,4000,4400,4500,9150,5001,9299,9499 -ErrorAction SilentlyContinue |
   Select-Object LocalPort, OwningProcess
 ```
