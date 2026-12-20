@@ -70,7 +70,10 @@
         document.documentElement.dataset.theme = 'nordic';
       }
     </script>
-    <link rel="icon" type="image/x-icon" href="favicon.ico" />
+    <!-- Bump ?v= whenever favicon.ico changes: browsers keep tab icons in a
+         store of their own, keyed by URL, and may not fetch the same URL
+         again. -->
+    <link rel="icon" type="image/x-icon" href="favicon.ico?v=2" />
     <!-- Production builds inline these stylesheets into this page, so only the
          font files load at runtime; they are always CORS, and the service
          worker caches them for offline use. `crossorigin` keeps the stylesheets
