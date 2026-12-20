@@ -93,6 +93,32 @@ export const BabiesStore = signalStore(
       },
 
       /**
+       * Selects a baby the user already belongs to. Unlike `select`, it never
+       * adds the user to the baby: it writes nothing. The current baby stays
+       * when the new one cannot be read, or its document does not list the
+       * user.
+       * @param babyUid The UID of the baby to select.
+       * @param userUid The signed-in user, who must be one of its users.
+       * @returns The selected baby, or null when it was not selected.
+       */
+      async open(babyUid: string, userUid: string): Promise<Baby | null> {
+        try {
+          const baby = await store._babiesService.get(babyUid);
+          if (!baby?.usersUids?.includes(userUid)) {
+            console.warn('Not opening a baby the user does not belong to:', babyUid);
+            return null;
+          }
+
+          patchState(store, { baby });
+          watchBaby(babyUid);
+          return baby;
+        } catch (err) {
+          console.error('Failed to get the baby from the DB:', err);
+          return null;
+        }
+      },
+
+      /**
        * Creates a new baby record and attaches it to the specified user.
        * @param userUid The UID of the user creating the baby.
        * @param babyData The data for the new baby.

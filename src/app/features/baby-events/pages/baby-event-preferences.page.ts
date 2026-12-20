@@ -11,6 +11,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatIconModule } from '@angular/material/icon';
 import { BabyEventFavoriteItemComponent } from '../components/baby-event-favorite-item/baby-event-favorite-item.component';
+import { PushNotificationsPanelComponent } from '../components/push-notifications-panel/push-notifications-panel.component';
 import { AppRoute } from '../../../enums/app-route.enum';
 import BabyEventsPreferencesStrings from './baby-event-preferences.strings';
 import { SessionStore } from '../../../core/stores/session/session.store';
@@ -66,6 +67,7 @@ function serializeDraft(
     MatButtonModule,
     MatExpansionModule,
     MatIconModule,
+    PushNotificationsPanelComponent,
     ThemePickerComponent,
   ],
 })

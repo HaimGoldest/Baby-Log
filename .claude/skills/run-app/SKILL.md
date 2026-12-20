@@ -81,7 +81,7 @@ The helpers are `goto`, `click`, `rightClick`, `eval`, `waitFor`, `setViewport`,
   2. writes the SDK's persisted user into IndexedDB (`firebaseLocalStorageDb` / `firebaseLocalStorage`, key `firebase:authUser:<apiKey>:[DEFAULT]`) on the app's origin before the app boots.
 
   It finds existing accounts with a GET to `accounts:batchGet` using `Authorization: Bearer owner`.
-- **PWA behaviour.** The service worker runs only in production builds, so `ng serve` can't show it (see `.claude/rules/pwa.md`).
+- **PWA behaviour.** The service worker runs only in production builds, so `ng serve` can't show it (see `.claude/rules/pwa.md`). Under `ng serve` the preferences page's notifications panel therefore shows "לא זמין". Turning push on needs a production build, and the real FCM and Installations backends, which the emulators don't cover.
 - **Viewports.** Check 360px first, then wider (`setViewport`).
 
 ## Clean up

@@ -37,7 +37,7 @@
     ],
     "headers": [
       {
-        "regex": "^/([^.]*|index\\.html|manifest\\.webmanifest|robots\\.txt|favicon\\.ico|ngsw\\.json|ngsw-worker\\.js|safety-worker\\.js|worker-basic\\.min\\.js)$",
+        "regex": "^/([^.]*|index\\.html|manifest\\.webmanifest|robots\\.txt|favicon\\.ico|ngsw\\.json|ngsw-worker\\.js|babylog-sw\\.js|safety-worker\\.js|worker-basic\\.min\\.js)$",
         "headers": [
           {
             "key": "Cache-Control",

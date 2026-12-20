@@ -11,4 +11,9 @@ export const environment = {
     appId: '1:588172152694:web:29a4c0c9589cbb7f453457',
     measurementId: 'G-SKVTBYQBWM',
   },
+
+  // Public half of the project's Web Push key pair (Cloud Messaging > Web
+  // configuration). Public by design, like the config above.
+  vapidKey:
+    'BBJy6MOvHEhfTN0iYG6fInQugxtSAqgGLIFDzyQNTqP2JF2L6lBeLAzGaZNEan6KXMuc_npomko93rlF_RGZ3wc',
 };
