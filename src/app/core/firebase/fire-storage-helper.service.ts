@@ -12,17 +12,26 @@ import {
   deleteObject,
   StorageError,
 } from '@angular/fire/storage';
+import { OfflineError } from './fire-store-helper.service';
 
 @Injectable({ providedIn: 'root' })
 export class FireStorageHelperService {
   private storage = inject(Storage);
   private env = inject(EnvironmentInjector);
 
-  /** Upload a file, return its download URL. */
+  /**
+   * Upload a file, return its download URL. Uploads are not queued while
+   * offline: this rejects with `OfflineError` straight away when the browser
+   * reports no network.
+   */
   public async uploadFile(path: string, file: File): Promise<string> {
     return runInInjectionContext(this.env, async () => {
+      if (!navigator.onLine) {
+        throw new OfflineError(`Offline, cannot upload ${path}.`);
+      }
+
       const r = ref(this.storage, path);
-      await uploadBytes(r, file);
+      await uploadBytes(r, file, { contentType: file.type });
       console.log('File uploaded successfully:', path);
       return await getDownloadURL(r);
     });

@@ -41,21 +41,30 @@ export const BabiesStore = signalStore(
       ),
     );
 
-    const updateBaby = async (changes: Partial<Baby>): Promise<void> => {
-      const baby = store.baby();
-      if (!baby) throw new Error('No baby selected.');
-
+    // Takes the baby's uid rather than reading the selected baby: after an
+    // upload, that may no longer be the baby the change is for.
+    const saveChanges = async (
+      babyUid: string,
+      changes: Partial<Baby>,
+    ): Promise<void> => {
       // Only the changed fields: writing the whole local copy back would revert
       // whatever another user changed since it was read, such as a new event
       // or a user who just joined.
-      await store._babiesService.update(baby.uid, changes);
+      await store._babiesService.update(babyUid, changes);
 
       // Patched onto the baby as it is now, so a snapshot that landed during
       // the write is kept.
       const current = store.baby();
-      if (current?.uid === baby.uid) {
+      if (current?.uid === babyUid) {
         patchState(store, { baby: { ...current, ...changes } });
       }
+    };
+
+    const updateBaby = async (changes: Partial<Baby>): Promise<void> => {
+      const baby = store.baby();
+      if (!baby) throw new Error('No baby selected.');
+
+      await saveChanges(baby.uid, changes);
     };
 
     return {
@@ -189,11 +198,16 @@ export const BabiesStore = signalStore(
         }
       },
 
+      /**
+       * Stores a baby's photo and saves its URL on that same baby, whichever
+       * one is selected by the time the upload ends. Rejects with
+       * `OfflineError` when there is no network.
+       */
       async uploadImage(babyUid: string, image: File): Promise<void> {
         await store._babiesService.uploadImage(babyUid, image);
         const imageUrl = await store._babiesService.getImageUrl(babyUid);
         if (imageUrl) {
-          await updateBaby({ imageUrl });
+          await saveChanges(babyUid, { imageUrl });
         }
       },
 

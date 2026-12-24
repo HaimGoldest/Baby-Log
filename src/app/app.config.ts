@@ -80,6 +80,11 @@ export const appConfig: ApplicationConfig = {
     provideStorage(() => {
       const storage = getStorage();
 
+      // The SDK retries a stalled upload for 10 minutes, all of them behind a
+      // spinner. The app uploads only photos it has scaled down, so one that
+      // takes longer than this has lost its connection.
+      storage.maxUploadRetryTime = 60_000;
+
       if (environment.useFirebaseEmulators) {
         connectStorageEmulator(storage, '127.0.0.1', 9199);
       }

@@ -21,6 +21,7 @@ import { BabiesStore } from '../../core/stores/babies/babies.store';
 import { SessionStore } from '../../core/stores/session/session.store';
 import { AppRoute } from '../../enums/app-route.enum';
 import { Gender } from '../../enums/gender.enum';
+import { PhotoPickerComponent } from '../../shared/components/photo-picker/photo-picker.component';
 import AddBabyStrings from './add-baby.strings';
 
 @Component({
@@ -35,6 +36,7 @@ import AddBabyStrings from './add-baby.strings';
     MatButtonModule,
     MatCardModule,
     MatIconModule,
+    PhotoPickerComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-add-baby',
@@ -71,28 +73,21 @@ export class AddBabyPage {
   }
 
   /**
-   * No loading state: a local file reads in milliseconds. The global spinner
-   * this used to toggle never covered the read, and stayed on for good when
-   * the input came back empty.
+   * Only previewed here: it is uploaded on submit, once the baby exists. No
+   * loading state, since a photo this small reads in milliseconds.
    */
-  public onImageSelected(event: Event): void {
-    const file = (event.target as HTMLInputElement).files?.[0];
-
-    // Mirror the input: when it comes back empty, drop the previous image
-    // too, so the preview always shows what will be uploaded.
-    this.selectedImage = file ?? null;
-    this.imagePreview.set(null);
-    if (!file) return;
+  public onPhotoPicked(photo: File): void {
+    this.selectedImage = photo;
 
     const reader = new FileReader();
     reader.onload = () => {
       // Reads can finish out of order: a slow read of an earlier pick must
       // not replace the preview of the file that is actually selected.
-      if (this.selectedImage === file) {
+      if (this.selectedImage === photo) {
         this.imagePreview.set(reader.result as string);
       }
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(photo);
   }
 
   public async onSubmit(form: NgForm): Promise<void> {

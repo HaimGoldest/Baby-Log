@@ -59,21 +59,13 @@
                 <mat-icon>child_care</mat-icon>
               </span>
             }
-            <input
-              #fileInput
-              type="file"
-              accept="image/*"
-              hidden
-              (change)="onImageSelected($event)"
-            />
-            <button
-              mat-stroked-button
-              type="button"
-              (click)="fileInput.click()"
-            >
-              <mat-icon>add_a_photo</mat-icon>
-              {{ imagePreview() ? strings.REPLACE_IMAGE : strings.CHOOSE_IMAGE }}
-            </button>
+            <app-photo-picker
+              icon="add_a_photo"
+              [label]="
+                imagePreview() ? strings.REPLACE_IMAGE : strings.CHOOSE_IMAGE
+              "
+              (picked)="onPhotoPicked($event)"
+            ></app-photo-picker>
           </div>
         </div>
       } @else {

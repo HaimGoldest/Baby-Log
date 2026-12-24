@@ -17,9 +17,11 @@ import { AppRoute } from '../../enums/app-route.enum';
 import { Gender } from '../../enums/gender.enum';
 import { BabyMeasurement } from '../../models/baby.model';
 import { AppService } from '../../core/services/app.service';
+import { OfflineError } from '../../core/firebase/fire-store-helper.service';
 import BabyInfoStrings from './baby-info.strings';
 import { NotificationService } from '../../core/services/notification.service';
 import NotificationStrings from '../../shared/strings/notification.strings';
+import { PhotoPickerComponent } from '../../shared/components/photo-picker/photo-picker.component';
 import { formatBabyAge } from './baby-age';
 import { BabyMembersService } from './services/baby-members.service';
 
@@ -35,7 +37,13 @@ export interface MeasurementSummary {
 
 @Component({
   standalone: true,
-  imports: [DatePipe, MatIconModule, MatButtonModule, MatCardModule],
+  imports: [
+    DatePipe,
+    MatIconModule,
+    MatButtonModule,
+    MatCardModule,
+    PhotoPickerComponent,
+  ],
   selector: 'app-baby-info',
   templateUrl: './baby-info.page.html',
   styleUrls: ['./baby-info.page.scss'],
@@ -61,6 +69,9 @@ export class BabyInfoPage {
   public strings = BabyInfoStrings;
 
   public baby = this.babiesStore.baby;
+
+  /** While the shell shows its spinner, such as during a photo upload. */
+  public readonly isLoading = this.appService.isLoading.asReadonly();
 
   public readonly imageUrl = computed(() => {
     const url = this.baby()?.imageUrl;
@@ -127,29 +138,23 @@ export class BabyInfoPage {
     this.brokenMemberPhotos.update((urls) => new Set(urls).add(url));
   }
 
-  public onImageSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      this.appService.isLoading.set(true);
-      const file = input.files[0];
-      this.uploadNewImage(file);
-    }
-  }
+  public async onPhotoPicked(photo: File): Promise<void> {
+    const babyUid = this.baby()?.uid;
+    if (!babyUid) return;
 
-  private uploadNewImage(file: File): void {
-    if (this.baby()?.uid) {
-      this.babiesStore
-        .uploadImage(this.baby().uid, file)
-        .then(() => {
-          this.notificationService.success(this.strings.IMAGE_UPDATED);
-        })
-        .catch((error) => {
-          this.notificationService.error(this.strings.IMAGE_UPDATE_FAILED);
-          console.error('Error uploading baby image:', error);
-        })
-        .finally(() => {
-          this.appService.isLoading.set(false);
-        });
+    this.appService.isLoading.set(true);
+    try {
+      await this.babiesStore.uploadImage(babyUid, photo);
+      this.notificationService.success(this.strings.IMAGE_UPDATED);
+    } catch (error) {
+      this.notificationService.error(
+        error instanceof OfflineError
+          ? NotificationStrings.PHOTO_CONNECTION_REQUIRED
+          : this.strings.IMAGE_UPDATE_FAILED,
+      );
+      console.error('Error uploading baby image:', error);
+    } finally {
+      this.appService.isLoading.set(false);
     }
   }
 
