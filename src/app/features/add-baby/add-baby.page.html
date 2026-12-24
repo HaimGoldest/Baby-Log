@@ -85,7 +85,12 @@
         >
           {{ strings.ADD_BABY }}
         </button>
-        <button mat-button type="button" (click)="onSwitchMode()">
+        <button
+          mat-button
+          type="button"
+          [disabled]="isSubmitting()"
+          (click)="onSwitchMode()"
+        >
           {{
             isNewBabyMode()
               ? strings.ADD_TO_EXISTING_BABY

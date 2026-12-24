@@ -120,6 +120,14 @@ export class AddBabyPage {
     if (this.isSubmitting()) return;
     if (!form.valid || this.isPreparingPhoto()) return;
 
+    // Offline, Firestore would queue a new baby and settle only on reconnect:
+    // the page would hang, and after a reload the baby would be saved but
+    // missing from the user's list.
+    if (!navigator.onLine) {
+      this.showErrorMessage(this.strings.CONNECTION_REQUIRED);
+      return;
+    }
+
     this.isSubmitting.set(true);
     this.clearErrorMessage();
     this.appService.isLoading.set(true);

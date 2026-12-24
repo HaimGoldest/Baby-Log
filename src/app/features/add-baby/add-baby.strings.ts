@@ -15,6 +15,8 @@ export default class AddBabyStrings {
   public static readonly BABY_UID_INFO =
     'קוד תינוק הוא מזהה ייחודי של התינוק, ניתן למצוא אותו בפרטי התינוק אצל משתמש אחר.';
 
+  public static readonly CONNECTION_REQUIRED =
+    'אין חיבור לרשת. אפשר להוסיף תינוק רק כשיש חיבור.';
   public static readonly ADD_BABY_FAILED = 'הוספת התינוק נכשלה. נסה שוב.';
   public static readonly ADD_EXISTING_BABY_FAILED =
     'הוספת התינוק נכשלה! (אנא ודא שהזנת קוד תינוק תקין)';

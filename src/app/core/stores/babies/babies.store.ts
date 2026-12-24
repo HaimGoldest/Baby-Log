@@ -60,13 +60,6 @@ export const BabiesStore = signalStore(
       }
     };
 
-    const updateBaby = async (changes: Partial<Baby>): Promise<void> => {
-      const baby = store.baby();
-      if (!baby) throw new Error('No baby selected.');
-
-      await saveChanges(baby.uid, changes);
-    };
-
     return {
       /**
        * Selects a baby by its UID, optionally attaching the current user if needed.
@@ -158,13 +151,6 @@ export const BabiesStore = signalStore(
         watchBaby(baby.uid);
         return baby;
       },
-
-      /**
-       * Updates the current baby with the specified changes.
-       * @param changes The changes to apply to the current baby.
-       * @returns A promise that resolves when the update is complete.
-       */
-      updateBaby,
 
       /**
        * Deletes the baby record and its image only when no other user is
