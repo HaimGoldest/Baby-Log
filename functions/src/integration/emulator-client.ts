@@ -187,6 +187,16 @@ interface FieldTransform {
   removeAllFromArray?: { values: Value[] };
 }
 
+function serverTimes(fieldPaths: readonly string[]): { updateTransforms?: FieldTransform[] } {
+  return fieldPaths.length
+    ? {
+        updateTransforms: fieldPaths.map(
+          (fieldPath): FieldTransform => ({ fieldPath, setToServerValue: 'REQUEST_TIME' }),
+        ),
+      }
+    : {};
+}
+
 /** `setDoc`: creates the document or replaces it whole. */
 export function setWrite(
   name: string,
@@ -195,23 +205,34 @@ export function setWrite(
 ): Write {
   return {
     update: { name, fields: toFields(data) },
-    ...(serverTimeFields.length
-      ? {
-          updateTransforms: serverTimeFields.map(
-            (fieldPath): FieldTransform => ({ fieldPath, setToServerValue: 'REQUEST_TIME' }),
-          ),
-        }
-      : {}),
+    ...serverTimes(serverTimeFields),
   };
 }
 
 /** `updateDoc`: changes only the given fields of an existing document. */
-export function updateWrite(name: string, data: Readonly<Record<string, unknown>>): Write {
+export function updateWrite(
+  name: string,
+  data: Readonly<Record<string, unknown>>,
+  serverTimeFields: readonly string[] = [],
+): Write {
   return {
     update: { name, fields: toFields(data) },
     updateMask: { fieldPaths: Object.keys(data) },
+    ...serverTimes(serverTimeFields),
     currentDocument: { exists: true },
   };
+}
+
+/**
+ * The app's `mutateArray`: rewrites lists of the baby and stamps `byUid` as
+ * the one who edited or deleted an item, at the server's time.
+ */
+export function mutationWrite(
+  name: string,
+  lists: Readonly<Record<string, readonly unknown[]>>,
+  byUid: string,
+): Write {
+  return updateWrite(name, { ...lists, lastMutation: { byUid } }, ['lastMutation.at']);
 }
 
 /** `updateDoc` with `arrayUnion` / `arrayRemove` on one or more fields. */

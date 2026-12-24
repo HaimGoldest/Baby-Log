@@ -16,7 +16,8 @@ export class BabyEventsService {
   private firestoreHelper = inject(FireStoreHelperService);
   private babiesStore = inject(BabiesStore);
   private sessionStore = inject(SessionStore);
-  private babiesCollection = inject(BabiesService).babiesCollection;
+  private babiesService = inject(BabiesService);
+  private babiesCollection = this.babiesService.babiesCollection;
   private readonly eventsField = 'eventsData' as const;
   private readonly babyUid = computed(() => this.babiesStore.baby()?.uid);
   private readonly userUid = computed(() => this.sessionStore.user()?.uid);
@@ -76,11 +77,13 @@ export class BabyEventsService {
    * Removes an event inside a transaction, so unrelated concurrent changes to
    * the events array are preserved.
    *
-   * The event stays `saving` until it is gone from the list.
+   * The event stays `saving` until it is gone from the list. Stamped with
+   * the signed-in user's uid as the one who deleted it.
    */
   public async deleteEvent(event: BabyEvent): Promise<void> {
     try {
       const babyUid = this.requireBabyUid();
+      const userUid = this.requireUserUid();
 
       await this.pending.track(
         event.uid,
@@ -90,7 +93,8 @@ export class BabyEventsService {
             this.babiesCollection,
             babyUid,
             this.eventsField,
-            (current) => current.filter((e) => e.uid !== event.uid)
+            (current) => current.filter((e) => e.uid !== event.uid),
+            this.babiesService.mutationStamp(userUid)
           ),
         (events) => !events.some((e) => e.uid === event.uid)
       );
@@ -105,11 +109,13 @@ export class BabyEventsService {
    * Replaces an event in place inside a transaction, so unrelated concurrent
    * changes to the events array are preserved.
    *
-   * The event stays `saving` until the list shows the edit.
+   * The event stays `saving` until the list shows the edit. Stamped with
+   * the signed-in user's uid as the one who edited it.
    */
   public async updateEvent(updatedEvent: BabyEvent): Promise<void> {
     try {
       const babyUid = this.requireBabyUid();
+      const userUid = this.requireUserUid();
 
       await this.pending.track(
         updatedEvent.uid,
@@ -132,7 +138,8 @@ export class BabyEventsService {
               const next = [...current];
               next[index] = updatedEvent;
               return next;
-            }
+            },
+            this.babiesService.mutationStamp(userUid)
           ),
         (events) => events.some((e) => this.matchesEdit(e, updatedEvent))
       );
@@ -152,11 +159,11 @@ export class BabyEventsService {
     return babyUid;
   }
 
-  /** The author of a new event; an event is never added signed out. */
+  /** Who makes a change: the author of a new event, or whoever edits or deletes one. */
   private requireUserUid(): string {
     const userUid = this.userUid();
     if (!userUid) {
-      throw new Error('No user is signed in, cannot add a baby event.');
+      throw new Error('No user is signed in, cannot modify baby events.');
     }
     return userUid;
   }

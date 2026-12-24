@@ -3,6 +3,7 @@
  * documents as the web app writes them. Used by the unit tests only.
  */
 import { FirebaseError } from 'firebase-admin/app';
+import { Timestamp } from 'firebase-admin/firestore';
 import type {
   BatchResponse,
   FidMulticastMessage,
@@ -84,6 +85,19 @@ export function registration(
   return { userUid, docId, fid, updatedAtMs };
 }
 
+/** When the items below happened, unless a test says otherwise. */
+const ITEM_TIME = '2026-12-20T08:00:00Z';
+
+/** A stored time, as Firestore returns it. */
+export function timestamp(iso: string): Timestamp {
+  return Timestamp.fromDate(new Date(iso));
+}
+
+/** The `lastMutation` stamp of an edit or a delete by `byUid`. */
+export function stamp(byUid: string, at = '2026-12-20T10:00:00Z'): Record<string, unknown> {
+  return { byUid, at: timestamp(at) };
+}
+
 /** An event map as the app stores it; `createdByUid: undefined` leaves it out. */
 export function eventDoc(
   uid: string,
@@ -95,7 +109,7 @@ export function eventDoc(
     uid,
     category: { id: 'feeding', value: categoryValue, imagePath: 'assets/images/feeding.png' },
     comment,
-    time: new Date('2026-12-20T08:00:00Z'),
+    time: timestamp(ITEM_TIME),
     createdBy: 'Display Name',
     lastEditedBy: null,
     ...(createdByUid === undefined ? {} : { createdByUid }),
@@ -109,7 +123,7 @@ export function measurementDoc(
 ): Record<string, unknown> {
   return {
     uid,
-    date: new Date('2026-12-20T08:00:00Z'),
+    date: timestamp(ITEM_TIME),
     weight: values.weight ?? null,
     height: values.height ?? null,
     headMeasure: values.headMeasure ?? null,
@@ -124,7 +138,7 @@ export function milestoneDoc(
 ): Record<string, unknown> {
   return {
     uid,
-    date: new Date('2026-12-20T08:00:00Z'),
+    date: timestamp(ITEM_TIME),
     description,
     ...(createdByUid === undefined ? {} : { createdByUid }),
   };
@@ -137,18 +151,20 @@ export function babyDoc(
     eventsData?: Record<string, unknown>[];
     measurementsData?: Record<string, unknown>[];
     milestonesData?: Record<string, unknown>[];
+    lastMutation?: Record<string, unknown>;
   } = {},
 ): Record<string, unknown> {
   return {
     uid: 'baby-1',
     name: fields.name ?? 'נועה',
     gender: 'Female',
-    birthDate: new Date('2026-06-01T00:00:00Z'),
+    birthDate: timestamp('2026-06-01T00:00:00Z'),
     imageUrl: null,
     usersUids: fields.usersUids ?? ['author', 'partner'],
     eventsData: fields.eventsData ?? [],
     measurementsData: fields.measurementsData ?? [],
     ...(fields.milestonesData ? { milestonesData: fields.milestonesData } : {}),
+    ...(fields.lastMutation ? { lastMutation: fields.lastMutation } : {}),
   };
 }
 

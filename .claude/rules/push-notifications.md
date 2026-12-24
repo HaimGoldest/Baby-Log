@@ -56,6 +56,7 @@ Push is set per browser and per user. FCM knows a browser by its Firebase Instal
 - **`push`.** It reads the data-only payload (the payload contract in `functions/CLAUDE.md`).
   - If any app window is visible (`clients.matchAll({ type: 'window', includeUncontrolled: true })`), it shows nothing: the open page already shows the change through its listeners.
   - Otherwise it calls `showNotification` with `dir: 'rtl'`, `lang: 'he'`, `icon-192.png` as both icon and badge, and `data: { route, babyId, type }`.
+  - Notifications about the same item share a `tag`, so an edit or a delete takes the place of an unread one. There is no `renotify` on purpose: the replacement is silent.
 - **`notificationclick`.** It closes the notification and checks the route: it must be same-origin, start with a single `/`, and its path must be `/baby-events`, `/growth-tracking` or `/milestones`, otherwise `/baby-events` is used. Then it focuses an app window and posts `{ type: 'PUSH_NAVIGATE', route }` to it, or opens a window on the route. `PushNavigationService` checks the route again before navigating.
 - Angular's worker listens to `push` and `notificationclick` too. Without a `notification` block or `onActionClick` it only relays them to pages, so the two coexist.
 - Hosting and caching of the worker: see `pwa.md`.

@@ -8,6 +8,7 @@ import { before, describe, it } from 'node:test';
 import {
   arrayWrite,
   EmulatorClient,
+  mutationWrite,
   runId,
   setWrite,
   updateWrite,
@@ -211,7 +212,7 @@ describe('babies/{babyId}, in the order the app uses them', () => {
   it('lets members add, edit and delete items and change the photo; nobody else', async () => {
     assert.equal(await commit(as(bob), arrayWrite(baby(), { eventsData: { union: [event('e1', bob)] } })), ALLOWED);
     assert.equal(await commit(as(alice), arrayWrite(baby(), { milestonesData: { union: [{ uid: 's1', date: new Date(), description: 'צעד ראשון', createdByUid: alice.uid }] } })), ALLOWED);
-    // mutateArray: a transaction that rewrites one list.
+    // mutateArray as app versions from before lastMutation wrote it: one list, no stamp.
     assert.equal(
       await commit(as(alice), updateWrite(baby(), { eventsData: [{ ...event('e1', bob), comment: 'נערך', lastEditedBy: 'Alice' }] })),
       ALLOWED,
@@ -224,6 +225,63 @@ describe('babies/{babyId}, in the order the app uses them', () => {
     assert.equal(await commit(as(alice), updateWrite(baby(), { uid: 'other-id' })), DENIED);
     assert.equal(await commit(as(alice), updateWrite(baby(), { name: '' })), DENIED);
     assert.equal(await commit(as(alice), updateWrite(baby(), { unknownField: true })), DENIED);
+  });
+
+  it('lets a member stamp an edit or a delete as their own', async () => {
+    assert.equal(await commit(as(alice), arrayWrite(baby(), { eventsData: { union: [event('e3', bob)] } })), ALLOWED);
+    const edited = { ...event('e3', bob), comment: 'נערך', lastEditedBy: 'Alice' };
+    assert.equal(await commit(as(alice), mutationWrite(baby(), { eventsData: [edited] }, alice.uid)), ALLOWED);
+    assert.equal(await commit(as(alice), mutationWrite(baby(), { milestonesData: [] }, alice.uid)), ALLOWED);
+    assert.equal(await commit(as(bob), mutationWrite(baby(), { eventsData: [] }, bob.uid)), ALLOWED);
+
+    const { lastMutation } = (await client.read(`babies/${babyId}`)) ?? {};
+    assert.equal((lastMutation as { byUid?: unknown }).byUid, bob.uid);
+    assert.ok((lastMutation as { at?: unknown }).at instanceof Date);
+  });
+
+  it('still accepts writes that leave the stamp alone, from older app versions and for other fields', async () => {
+    assert.equal(await commit(as(alice), arrayWrite(baby(), { eventsData: { union: [event('e4', alice)] } })), ALLOWED);
+    assert.equal(await commit(as(alice), updateWrite(baby(), { eventsData: [] })), ALLOWED);
+    assert.equal(await commit(as(alice), updateWrite(baby(), { imageUrl: null })), ALLOWED);
+  });
+
+  it('rejects a stamp that is forged, not at the server time, malformed or by a non-member', async () => {
+    const lists = { eventsData: [] };
+    assert.equal(await commit(as(alice), mutationWrite(baby(), lists, bob.uid)), DENIED);
+    assert.equal(await commit(as(carol), mutationWrite(baby(), lists, carol.uid)), DENIED);
+    assert.equal(await commit('anonymous', mutationWrite(baby(), lists, alice.uid)), DENIED);
+
+    const { lastMutation: current } = (await client.read(`babies/${babyId}`)) ?? {};
+    const badStamps: unknown[] = [
+      { byUid: alice.uid },
+      { byUid: alice.uid, at: new Date('2020-01-01') },
+      { byUid: alice.uid, at: new Date() },
+      // Bob's stamp, taken over at its own time.
+      { ...(current as Record<string, unknown>), byUid: alice.uid },
+      alice.uid,
+      null,
+    ];
+    for (const lastMutation of badStamps) {
+      assert.equal(await commit(as(alice), updateWrite(baby(), { ...lists, lastMutation })), DENIED);
+    }
+    assert.equal(
+      await commit(
+        as(alice),
+        updateWrite(baby(), { ...lists, lastMutation: { byUid: alice.uid, extra: 1 } }, ['lastMutation.at']),
+      ),
+      DENIED,
+    );
+    assert.equal(await commit(as(alice), updateWrite(baby(), { lastMutation: {} }, ['lastMutation.at'])), DENIED);
+  });
+
+  it('does not let a non-member stamp the baby while joining', async () => {
+    assert.equal(
+      await commit(
+        as(carol),
+        updateWrite(baby(), { usersUids: [alice.uid, bob.uid, carol.uid], lastMutation: { byUid: carol.uid } }, ['lastMutation.at']),
+      ),
+      DENIED,
+    );
   });
 
   it('lets a member leave, but not remove or add anyone else', async () => {

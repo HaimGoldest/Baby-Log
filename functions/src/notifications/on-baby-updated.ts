@@ -21,10 +21,10 @@ function resolveDependencies(): BabyUpdateDependencies {
 }
 
 /**
- * Pushes a notification to a baby's other members when an update adds
- * events, measurements or milestones (see `handleBabyUpdate`). Not retried:
- * a lost notification is better than a late duplicate, and a duplicate
- * delivery replaces its notification through the shared tag.
+ * Pushes a notification to a baby's other members when an update adds, edits
+ * or deletes events, measurements or milestones (see `handleBabyUpdate`).
+ * Not retried: a lost notification is better than a late duplicate, and a
+ * duplicate delivery replaces its notification through the shared tag.
  */
 export const onBabyUpdated = onDocumentUpdated(
   `${BABIES_COLLECTION}/{babyId}` as const,

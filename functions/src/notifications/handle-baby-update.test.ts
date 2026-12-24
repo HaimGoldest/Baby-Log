@@ -9,6 +9,8 @@ import {
   measurementDoc,
   milestoneDoc,
   registration,
+  stamp,
+  timestamp,
 } from '../testing/fakes';
 import { handleBabyUpdate } from './handle-baby-update';
 import type { PushRegistration } from './recipients';
@@ -36,22 +38,156 @@ function sentFids(transport: FakeTransport): string[] {
   return transport.messages.flatMap((message) => message.fids).sort();
 }
 
+function assertNothingRead({ directory, transport }: ReturnType<typeof family>): void {
+  const { babiesCalls, registrationCalls, fidCalls } = directory;
+  assert.equal(babiesCalls.length + registrationCalls.length + fidCalls.length, 0);
+  assert.equal(transport.messages.length, 0);
+}
+
 describe('handleBabyUpdate', () => {
-  it('does nothing, and reads nothing, when no item was added', async () => {
+  it('does nothing, and reads nothing, when no item changed', async () => {
     const deps = family();
-    const before = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e1', 'author'), eventDoc('e2', 'author')] });
-    const edits = [
-      babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e1', 'author', 'האכלה', 'edited'), eventDoc('e2', 'author')] }),
-      babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e2', 'author')] }),
+    const event = { ...eventDoc('e1', 'author'), time: timestamp('2026-12-20T08:00:42Z') };
+    const before = babyDoc({ usersUids: MEMBERS, eventsData: [event] });
+    const updates = [
       { ...before, imageUrl: 'https://example.test/new.jpg', usersUids: [...MEMBERS, 'joiner'] },
+      // The event form saved untouched: a stamped write that shows no difference.
+      babyDoc({
+        usersUids: MEMBERS,
+        eventsData: [{ ...event, time: timestamp('2026-12-20T08:00:00Z'), lastEditedBy: 'Partner' }],
+        lastMutation: stamp('partner'),
+      }),
     ];
 
-    for (const after of edits) {
-      assert.deepEqual(await handleBabyUpdate(BABY_ID, before, after, deps), { status: 'no-additions' });
+    for (const after of updates) {
+      assert.deepEqual(await handleBabyUpdate(BABY_ID, before, after, deps), { status: 'no-changes' });
     }
-    const { babiesCalls, registrationCalls, fidCalls } = deps.directory;
-    assert.equal(babiesCalls.length + registrationCalls.length + fidCalls.length, 0);
-    assert.equal(deps.transport.messages.length, 0);
+    assertNothingRead(deps);
+  });
+
+  it('sends nothing for edits and deletes without a fresh stamp, from an older app version', async () => {
+    const deps = family();
+    const events = [eventDoc('e1', 'author'), eventDoc('e2', 'author')];
+    const edited = [eventDoc('e1', 'author', 'האכלה', 'edited'), eventDoc('e2', 'author')];
+    // No stamp at all, then one left on the baby by the partner's last change.
+    for (const lastMutation of [undefined, stamp('partner')]) {
+      const baby = (eventsData: Record<string, unknown>[]): Record<string, unknown> =>
+        babyDoc({ usersUids: MEMBERS, eventsData, ...(lastMutation ? { lastMutation } : {}) });
+
+      assert.deepEqual(await handleBabyUpdate(BABY_ID, baby(events), baby(edited), deps), {
+        status: 'unattributed',
+        added: 0,
+        edited: 1,
+        deleted: 0,
+      });
+      assert.deepEqual(await handleBabyUpdate(BABY_ID, baby(events), baby([]), deps), {
+        status: 'unattributed',
+        added: 0,
+        edited: 0,
+        deleted: 2,
+      });
+    }
+    assertNothingRead(deps);
+  });
+
+  it('notifies about an edit, including the user who added the item but not the one who edited it', async () => {
+    const deps = family();
+    const before = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e1', 'author')], lastMutation: stamp('author') });
+    const after = babyDoc({
+      usersUids: MEMBERS,
+      eventsData: [eventDoc('e1', 'author', 'האכלה', '150')],
+      lastMutation: stamp('partner', '2026-12-20T11:00:00Z'),
+    });
+
+    const outcome = await handleBabyUpdate(BABY_ID, before, after, deps);
+
+    assert.deepEqual(outcome, {
+      status: 'sent',
+      added: 0,
+      edited: 1,
+      deleted: 0,
+      type: 'event',
+      recipients: 2,
+      targets: 2,
+      delivered: 2,
+      failed: 0,
+      pruned: 0,
+    });
+    assert.deepEqual(sentFids(deps.transport), ['fid-author', 'fid-grandma']);
+    assert.deepEqual(deps.transport.messages[0]?.data, {
+      title: `${isolated('נועה')} • האכלה`,
+      body: `עודכן אירוע: האכלה (${isolated('150')})`,
+      route: '/baby-events?babyId=baby-1',
+      babyId: BABY_ID,
+      tag: 'event-e1',
+      type: 'event',
+    });
+  });
+
+  it('notifies about a delete, with the content of the deleted item', async () => {
+    const before = babyDoc({
+      usersUids: MEMBERS,
+      eventsData: [eventDoc('e1', 'author', 'האכלה', '120')],
+      measurementsData: [measurementDoc('m1', 'author', { weight: 3.2 })],
+      milestonesData: [milestoneDoc('s1', 'author')],
+    });
+    const cases: [string, string, string][] = [
+      ['eventsData', 'event-e1', `נמחק אירוע: האכלה (${isolated('120')})`],
+      ['measurementsData', 'measurement-m1', 'נמחקה מדידה: משקל 3.2 ק"ג'],
+      ['milestonesData', 'milestone-s1', `נמחקה אבן דרך: ${isolated('צעד ראשון')}`],
+    ];
+
+    for (const [list, tag, body] of cases) {
+      const deps = family();
+      const after = { ...before, [list]: [], lastMutation: stamp('partner') };
+
+      const outcome = await handleBabyUpdate(BABY_ID, before, after, deps);
+
+      assert.equal(outcome.status === 'sent' ? outcome.deleted : 0, 1);
+      assert.deepEqual(sentFids(deps.transport), ['fid-author', 'fid-grandma']);
+      assert.equal(deps.transport.messages[0]?.data?.tag, tag);
+      assert.equal(deps.transport.messages[0].data.body, body);
+    }
+  });
+
+  it('sends one summary for a mixed update, to nobody who made part of it', async () => {
+    const deps = family();
+    const before = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e1', 'grandma'), eventDoc('e2', 'grandma')] });
+    const after = babyDoc({
+      usersUids: MEMBERS,
+      eventsData: [eventDoc('e1', 'grandma', 'האכלה', 'edited'), eventDoc('e3', 'author')],
+      lastMutation: stamp('partner'),
+    });
+
+    const outcome = await handleBabyUpdate(BABY_ID, before, after, deps);
+
+    assert.deepEqual(outcome, {
+      status: 'sent',
+      added: 1,
+      edited: 1,
+      deleted: 1,
+      type: 'event',
+      recipients: 1,
+      targets: 1,
+      delivered: 1,
+      failed: 0,
+      pruned: 0,
+    });
+    assert.deepEqual(sentFids(deps.transport), ['fid-grandma']);
+    assert.equal(deps.transport.messages[0]?.data?.body, 'בוצעו 3 שינויים');
+  });
+
+  it('reports only the additions of a mixed update without a fresh stamp', async () => {
+    const deps = family();
+    const before = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e1', 'author')], lastMutation: stamp('grandma') });
+    const after = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e2', 'author')], lastMutation: stamp('grandma') });
+
+    const outcome = await handleBabyUpdate(BABY_ID, before, after, deps);
+
+    assert.equal(outcome.status, 'sent');
+    assert.deepEqual(sentFids(deps.transport), ['fid-grandma', 'fid-partner']);
+    assert.equal(deps.transport.messages[0]?.data?.tag, 'event-e2');
+    assert.equal(deps.transport.messages[0].data.body, 'נוסף אירוע: האכלה');
   });
 
   it('notifies the other members, not the author, with the formatted data', async () => {
@@ -64,6 +200,8 @@ describe('handleBabyUpdate', () => {
     assert.deepEqual(outcome, {
       status: 'sent',
       added: 1,
+      edited: 0,
+      deleted: 0,
       type: 'event',
       recipients: 2,
       targets: 2,
@@ -113,7 +251,7 @@ describe('handleBabyUpdate', () => {
 
     const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: ['author'] }), after, deps);
 
-    assert.deepEqual(outcome, { status: 'no-recipients', added: 1, type: 'milestone' });
+    assert.deepEqual(outcome, { status: 'no-recipients', added: 1, edited: 0, deleted: 0, type: 'milestone' });
     assert.equal(deps.directory.babiesCalls.length, 0);
     assert.equal(deps.transport.messages.length, 0);
   });
@@ -157,6 +295,8 @@ describe('handleBabyUpdate', () => {
     assert.deepEqual(outcome, {
       status: 'sent',
       added: 1,
+      edited: 0,
+      deleted: 0,
       type: 'event',
       recipients: 2,
       targets: 2,
@@ -180,7 +320,7 @@ describe('handleBabyUpdate', () => {
 
     const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: ['author', 'partner'] }), after, deps);
 
-    assert.deepEqual(outcome, { status: 'no-targets', added: 1, type: 'event', recipients: 1 });
+    assert.deepEqual(outcome, { status: 'no-targets', added: 1, edited: 0, deleted: 0, type: 'event', recipients: 1 });
     assert.equal(deps.transport.messages.length, 0);
   });
 
@@ -190,7 +330,7 @@ describe('handleBabyUpdate', () => {
 
     const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, deps);
 
-    assert.deepEqual(outcome, { status: 'no-targets', added: 1, type: 'event', recipients: 2 });
+    assert.deepEqual(outcome, { status: 'no-targets', added: 1, edited: 0, deleted: 0, type: 'event', recipients: 2 });
     assert.equal(deps.transport.messages.length, 0);
   });
 
@@ -219,6 +359,8 @@ describe('handleBabyUpdate', () => {
     assert.deepEqual(outcome, {
       status: 'sent',
       added: 1,
+      edited: 0,
+      deleted: 0,
       type: 'event',
       recipients: 2,
       targets: 3,
@@ -244,6 +386,8 @@ describe('handleBabyUpdate', () => {
     assert.deepEqual(outcome, {
       status: 'sent',
       added: 3,
+      edited: 0,
+      deleted: 0,
       type: 'mixed',
       recipients: 1,
       targets: 1,

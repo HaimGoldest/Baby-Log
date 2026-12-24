@@ -361,13 +361,16 @@ export class FireStoreHelperService {
    * @param uid Document ID.
    * @param field Name of the array field on the document.
    * @param mutate Pure function receiving the current array and returning the next one.
+   * @param stamp Other fields to write in the same transaction, such as who
+   *   made the change.
    * @returns A Promise that resolves once the transaction commits.
    */
   public mutateArray<T, TItem>(
     collectionName: string,
     uid: string,
     field: keyof T & string,
-    mutate: (current: TItem[]) => TItem[]
+    mutate: (current: TItem[]) => TItem[],
+    stamp: { [K in keyof T]?: unknown } = {}
   ): Promise<void> {
     this.assertUid(collectionName, uid);
     return runInInjectionContext(this.env, async () => {
@@ -395,7 +398,7 @@ export class FireStoreHelperService {
           const current = this.convertTimestamps(
             snap.get(field) ?? []
           ) as TItem[];
-          transaction.update(refDoc, { [field]: mutate(current) });
+          transaction.update(refDoc, { ...stamp, [field]: mutate(current) });
         });
         console.log(
           `[FireStoreHelperService] committed ${collectionName}/${uid}.${field}`

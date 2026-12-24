@@ -2,7 +2,7 @@ export default class PushNotificationsPanelStrings {
   public static readonly SECTION = 'התראות';
   public static readonly TOGGLE_LABEL = 'קבלת התראות במכשיר זה';
   public static readonly HINT =
-    'תקבלו התראה כשבני משפחה אחרים מוסיפים אירוע, מדידה או אבן דרך. ההגדרה חלה רק על המכשיר הזה.';
+    'תקבלו התראה כשבני משפחה אחרים מוסיפים, עורכים או מוחקים אירוע, מדידה או אבן דרך. ההגדרה חלה רק על המכשיר הזה.';
   public static readonly BUSY = 'מעדכן את ההתראות';
 
   /** The panel's summary pill, one per status. */
