@@ -55,8 +55,10 @@ Push is set per browser and per user. FCM knows a browser by its Firebase Instal
 - A scope holds one worker. Never register `firebase-messaging-sw.js` or a second script. `register()` needs nothing inside the worker, because the page passes the registration in.
 - **`push`.** It reads the data-only payload (the payload contract in `functions/CLAUDE.md`).
   - If any app window is visible (`clients.matchAll({ type: 'window', includeUncontrolled: true })`), it shows nothing: the open page already shows the change through its listeners.
-  - Otherwise it calls `showNotification` with `dir: 'rtl'`, `lang: 'he'`, `icon-192.png` as both icon and badge, and `data: { route, babyId, type }`.
+  - Otherwise it calls `showNotification` with `dir: 'rtl'`, `lang: 'he'`, `icon-192.png` as both icon and badge, and `data: { route, babyId, type, updatedAtMs }`, with `updatedAtMs` parsed to a number (`NaN` when missing or malformed).
   - Notifications about the same item share a `tag`, so an edit or a delete takes the place of an unread one. There is no `renotify` on purpose: the replacement is silent.
+  - Messages can arrive out of order or twice. One whose `updatedAtMs` is not later than that of a displayed notification with the same `tag` is dropped (`isOutdated`). When either side has no valid time, as in a message from before the field existed, it is shown as usual. Only displayed notifications are compared, so an old message that arrives after the newer notification was dismissed is still shown.
+  - Pushes are handled one at a time (`notifyInTurn`), so each check sees what the push before it displayed. Keep new asynchronous steps inside that turn.
 - **`notificationclick`.** It closes the notification and checks the route: it must be same-origin, start with a single `/`, and its path must be `/baby-events`, `/growth-tracking` or `/milestones`, otherwise `/baby-events` is used. Then it focuses an app window and posts `{ type: 'PUSH_NAVIGATE', route }` to it, or opens a window on the route. `PushNavigationService` checks the route again before navigating.
 - Angular's worker listens to `push` and `notificationclick` too. Without a `notification` block or `onActionClick` it only relays them to pages, so the two coexist.
 - Hosting and caching of the worker: see `pwa.md`.
@@ -80,6 +82,7 @@ Push is set per browser and per user. FCM knows a browser by its Firebase Instal
 ## Testing
 
 - `ng serve` has no service worker, so the panel shows "לא זמין". To test push, serve a production build pointed at the emulators (see `pwa.md` and the `run-app` skill).
+- `npm run test:sw` (`scripts/babylog-sw.test.mjs`) runs the real worker in headless Chrome and checks which of several pushes about an item stays displayed: a newer one, an older one, a duplicate, several at once, and one without a time. It takes a few seconds and needs only Chrome: no build, no emulators, no network. The notification display is an in-memory stand-in. Run it after every change to `src/babylog-sw.js`.
 - Never let a test reach production FCM. For headless checks:
   - fake `firebaseinstallations.googleapis.com` and `fcmregistrations.googleapis.com` with CDP `Fetch`, on the page and on the service-worker target, because Angular's worker forwards cross-origin calls itself;
   - make the fake Installations API echo the client's `fid`, since `register()` fails when the FIDs differ;

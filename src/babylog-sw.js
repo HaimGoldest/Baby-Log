@@ -32,10 +32,13 @@ const NOTIFICATION_ICON = '/assets/icons/icon-192.png';
  */
 const NAVIGATE_MESSAGE = 'PUSH_NAVIGATE';
 
+/** Settles once every push received so far is handled. */
+let handledPushes = Promise.resolve();
+
 self.addEventListener('push', (event) => {
   const push = readPush(event);
   if (push) {
-    event.waitUntil(notifyUnlessVisible(push));
+    event.waitUntil(notifyInTurn(push));
   }
 });
 
@@ -46,7 +49,7 @@ self.addEventListener('notificationclick', (event) => {
 
 /**
  * Reads the FCM message's data payload, `{ title, body, route, babyId, tag,
- * type }`. Returns null for a push that is not one of the app's.
+ * type, updatedAtMs }`. Returns null for a push that is not one of the app's.
  */
 function readPush(event) {
   let message;
@@ -68,17 +71,33 @@ function readPush(event) {
     route: safeRoute(data.route),
     babyId: textOf(data.babyId),
     type: textOf(data.type),
+    updatedAtMs: millisOf(data.updatedAtMs),
   };
 }
 
 /**
- * Shows the notification unless the app is on screen. An open page already
- * shows the change as it syncs, so a notification over it would only repeat
- * it.
+ * Handles pushes one at a time. Several can arrive together, and each has to
+ * see what the one before it displayed: otherwise none would find a newer
+ * notification, and the last to finish would win.
+ */
+function notifyInTurn(push) {
+  const handled = handledPushes.then(() => notifyUnlessVisible(push));
+  // A failure is reported by its own event, and doesn't stop the next push.
+  handledPushes = handled.catch(() => undefined);
+  return handled;
+}
+
+/**
+ * Shows the notification unless the app is on screen, or something at least as
+ * recent is displayed in its place. An open page already shows the change as
+ * it syncs, so a notification over it would only repeat it.
  */
 async function notifyUnlessVisible(push) {
   const windows = await appWindows();
   if (windows.some((client) => client.visibilityState === 'visible')) {
+    return;
+  }
+  if (await isOutdated(push)) {
     return;
   }
 
@@ -89,7 +108,29 @@ async function notifyUnlessVisible(push) {
     lang: 'he',
     icon: NOTIFICATION_ICON,
     badge: NOTIFICATION_ICON,
-    data: { route: push.route, babyId: push.babyId, type: push.type },
+    data: {
+      route: push.route,
+      babyId: push.babyId,
+      type: push.type,
+      updatedAtMs: push.updatedAtMs,
+    },
+  });
+}
+
+/**
+ * Whether a displayed notification with the push's tag is about the same
+ * update or a later one: pushes can arrive out of order, or twice, and showing
+ * this one would put old content over new. Without a time on both (a payload
+ * or a notification from before `updatedAtMs`), the push counts as current.
+ */
+async function isOutdated({ tag, updatedAtMs }) {
+  if (!tag || !Number.isFinite(updatedAtMs)) {
+    return false;
+  }
+  const displayed = await self.registration.getNotifications({ tag });
+  return displayed.some(({ data }) => {
+    const displayedAtMs = data?.updatedAtMs;
+    return Number.isFinite(displayedAtMs) && displayedAtMs >= updatedAtMs;
   });
 }
 
@@ -150,4 +191,9 @@ function safeRoute(route) {
 
 function textOf(value) {
   return typeof value === 'string' ? value : '';
+}
+
+/** A time sent as a string of digits; NaN when missing or malformed. */
+function millisOf(value) {
+  return /^\d+$/.test(textOf(value)) ? Number(value) : NaN;
 }

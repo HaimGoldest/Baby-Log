@@ -40,7 +40,7 @@ End to end:
 - **Send** (`sender.ts`). `sendEachForMulticast({ fids, data, webpush: { headers: { Urgency: 'high' } } })`, in batches of 500 FIDs. The message has no `notification` block, so the browser never shows anything by itself.
 - **Prune**. Every registration of a FID that failed with `messaging/installation-id-not-registered` (or `registration-token-not-registered`) is deleted, whichever user holds it. Any other error keeps the registration.
 
-The trigger is not retried: a lost notification is better than a late duplicate. A duplicate delivery replaces its notification, because they share a tag.
+The trigger is not retried: a lost notification is better than a late duplicate. Updates can still reach a browser out of order or twice: Firestore triggers guarantee neither order nor a single delivery. So each message carries the commit time of its update (`updatedAtMs`, from `change.after.updateTime`), and the service worker drops one that is no newer than the notification it displays under the same tag.
 
 ### Payload contract
 
@@ -53,6 +53,7 @@ The message is FCM `data`, string values only (`toFcmData`):
 | `route` | `/baby-events`, `/growth-tracking` or `/milestones`, by the item's kind (a mixed summary uses `/baby-events`), followed by `?babyId=<id>`. |
 | `babyId` | The baby's id. |
 | `tag` | `<kind>-<uid>` for one item, or `batch-<hash of the items>`. The same items always give the same tag, whatever happened to them, so an edit or a delete replaces an unread notification about its item, silently (no `renotify`). |
+| `updatedAtMs` | When the update was committed: the document's `updateTime` in epoch milliseconds, as a string of digits. The worker orders messages with the same `tag` by it. It is not part of `PushData`: `handleBabyUpdate` takes it from the trigger and passes it to `toFcmData`. |
 | `type` | `event`, `measurement`, `milestone` or `mixed`. |
 
 The service worker reads exactly these keys, and opens only those three routes. To add or change a route, change all three places together: `ROUTES` in `formatter.ts`, `NOTIFICATION_ROUTES` in `src/babylog-sw.js`, and `ROUTES` in `src/app/core/pwa/push-navigation.service.ts`. Hebrew text lives only in `push.strings.ts`. A phrase that takes a value is a function, so words are never joined.

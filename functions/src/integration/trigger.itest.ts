@@ -137,6 +137,13 @@ function baby(family: Family): string {
   return client.name(`babies/${family.babyId}`);
 }
 
+/** When the baby was last updated, as its messages carry it. */
+async function updatedAtMs(family: Family): Promise<string> {
+  const reply = await client.get(`babies/${family.babyId}`, 'owner');
+  expectOk(reply, 'read the baby');
+  return String(Date.parse((reply.body as { updateTime: string }).updateTime));
+}
+
 async function capturesFor(babyId: string): Promise<CapturedMessage[]> {
   const captures = await client.readAll('emulatorPushCaptures');
   return captures
@@ -184,6 +191,7 @@ describe('onBabyUpdated in the emulators', () => {
       babyId: family.babyId,
       tag: 'event-e1',
       type: 'event',
+      updatedAtMs: await updatedAtMs(family),
     });
     assert.deepEqual(message.webpush, { headers: { Urgency: 'high' } });
     assert.equal('notification' in message, false);
@@ -253,6 +261,7 @@ describe('onBabyUpdated in the emulators', () => {
       babyId: family.babyId,
       tag: 'event-e1',
       type: 'event',
+      updatedAtMs: await updatedAtMs(family),
     });
 
     await asAlice(mutationWrite(baby(family), { measurementsData: [measurement('m1', family.bob, 3.5)] }, alice.uid));

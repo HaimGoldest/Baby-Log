@@ -68,11 +68,13 @@ function countChanges(changes: readonly ItemChange[]): ChangeCounts {
  *
  * @param before The document data before the update (`undefined` if absent).
  * @param after The document data after the update.
+ * @param updatedAtMs When the update was committed, in epoch milliseconds.
  */
 export async function handleBabyUpdate(
   babyId: string,
   before: unknown,
   after: unknown,
+  updatedAtMs: string,
   { directory, transport }: BabyUpdateDependencies,
 ): Promise<BabyUpdateOutcome> {
   const previous = parseBaby(before);
@@ -118,7 +120,7 @@ export async function handleBabyUpdate(
   const report = await deliver(
     transport,
     targets.map((target) => target.fid),
-    toFcmData(push),
+    toFcmData(push, updatedAtMs),
   );
 
   // Every copy of a dead FID goes, whichever user holds it.

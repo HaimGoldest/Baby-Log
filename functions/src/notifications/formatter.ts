@@ -175,7 +175,7 @@ function summary(changes: readonly ItemChange[], type: PushType): string {
 
 /**
  * The same items always give the same tag, whatever their order, so a
- * retried delivery replaces its notification instead of adding another.
+ * repeated delivery never adds a second notification.
  */
 function batchTag(items: readonly BabyItem[]): string {
   const keys = items.map((item) => `${item.kind}:${item.uid}`).sort();
@@ -216,8 +216,13 @@ export function formatPush(
   };
 }
 
-/** The FCM `data` map: string values only, one per `PushData` field. */
-export function toFcmData(push: PushData): Record<string, string> {
+/**
+ * The FCM `data` map: string values only, one per `PushData` field, plus the
+ * time the service worker orders messages with the same tag by.
+ *
+ * @param updatedAtMs When the update was committed, in epoch milliseconds.
+ */
+export function toFcmData(push: PushData, updatedAtMs: string): Record<string, string> {
   return {
     title: push.title,
     body: push.body,
@@ -225,5 +230,6 @@ export function toFcmData(push: PushData): Record<string, string> {
     babyId: push.babyId,
     tag: push.tag,
     type: push.type,
+    updatedAtMs,
   };
 }

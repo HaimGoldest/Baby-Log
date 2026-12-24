@@ -17,6 +17,8 @@ import type { PushRegistration } from './recipients';
 
 const BABY_ID = 'baby-1';
 const MEMBERS = ['author', 'partner', 'grandma'];
+/** When the update under test was committed, as the trigger passes it. */
+const UPDATED_AT_MS = '1766224800123';
 
 /** Every member lists the baby, and everyone has one browser. */
 function family(
@@ -60,7 +62,7 @@ describe('handleBabyUpdate', () => {
     ];
 
     for (const after of updates) {
-      assert.deepEqual(await handleBabyUpdate(BABY_ID, before, after, deps), { status: 'no-changes' });
+      assert.deepEqual(await handleBabyUpdate(BABY_ID, before, after, UPDATED_AT_MS, deps), { status: 'no-changes' });
     }
     assertNothingRead(deps);
   });
@@ -74,13 +76,13 @@ describe('handleBabyUpdate', () => {
       const baby = (eventsData: Record<string, unknown>[]): Record<string, unknown> =>
         babyDoc({ usersUids: MEMBERS, eventsData, ...(lastMutation ? { lastMutation } : {}) });
 
-      assert.deepEqual(await handleBabyUpdate(BABY_ID, baby(events), baby(edited), deps), {
+      assert.deepEqual(await handleBabyUpdate(BABY_ID, baby(events), baby(edited), UPDATED_AT_MS, deps), {
         status: 'unattributed',
         added: 0,
         edited: 1,
         deleted: 0,
       });
-      assert.deepEqual(await handleBabyUpdate(BABY_ID, baby(events), baby([]), deps), {
+      assert.deepEqual(await handleBabyUpdate(BABY_ID, baby(events), baby([]), UPDATED_AT_MS, deps), {
         status: 'unattributed',
         added: 0,
         edited: 0,
@@ -99,7 +101,7 @@ describe('handleBabyUpdate', () => {
       lastMutation: stamp('partner', '2026-12-20T11:00:00Z'),
     });
 
-    const outcome = await handleBabyUpdate(BABY_ID, before, after, deps);
+    const outcome = await handleBabyUpdate(BABY_ID, before, after, UPDATED_AT_MS, deps);
 
     assert.deepEqual(outcome, {
       status: 'sent',
@@ -121,6 +123,7 @@ describe('handleBabyUpdate', () => {
       babyId: BABY_ID,
       tag: 'event-e1',
       type: 'event',
+      updatedAtMs: UPDATED_AT_MS,
     });
   });
 
@@ -141,7 +144,7 @@ describe('handleBabyUpdate', () => {
       const deps = family();
       const after = { ...before, [list]: [], lastMutation: stamp('partner') };
 
-      const outcome = await handleBabyUpdate(BABY_ID, before, after, deps);
+      const outcome = await handleBabyUpdate(BABY_ID, before, after, UPDATED_AT_MS, deps);
 
       assert.equal(outcome.status === 'sent' ? outcome.deleted : 0, 1);
       assert.deepEqual(sentFids(deps.transport), ['fid-author', 'fid-grandma']);
@@ -159,7 +162,7 @@ describe('handleBabyUpdate', () => {
       lastMutation: stamp('partner'),
     });
 
-    const outcome = await handleBabyUpdate(BABY_ID, before, after, deps);
+    const outcome = await handleBabyUpdate(BABY_ID, before, after, UPDATED_AT_MS, deps);
 
     assert.deepEqual(outcome, {
       status: 'sent',
@@ -182,7 +185,7 @@ describe('handleBabyUpdate', () => {
     const before = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e1', 'author')], lastMutation: stamp('grandma') });
     const after = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e2', 'author')], lastMutation: stamp('grandma') });
 
-    const outcome = await handleBabyUpdate(BABY_ID, before, after, deps);
+    const outcome = await handleBabyUpdate(BABY_ID, before, after, UPDATED_AT_MS, deps);
 
     assert.equal(outcome.status, 'sent');
     assert.deepEqual(sentFids(deps.transport), ['fid-grandma', 'fid-partner']);
@@ -195,7 +198,7 @@ describe('handleBabyUpdate', () => {
     const before = babyDoc({ usersUids: MEMBERS });
     const after = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e1', 'author', 'החתלה', 'טיטול מלא')] });
 
-    const outcome = await handleBabyUpdate(BABY_ID, before, after, deps);
+    const outcome = await handleBabyUpdate(BABY_ID, before, after, UPDATED_AT_MS, deps);
 
     assert.deepEqual(outcome, {
       status: 'sent',
@@ -220,6 +223,7 @@ describe('handleBabyUpdate', () => {
       babyId: BABY_ID,
       tag: 'event-e1',
       type: 'event',
+      updatedAtMs: UPDATED_AT_MS,
     });
     assert.deepEqual(message.webpush, { headers: { Urgency: 'high' } });
     assert.equal('notification' in message, false);
@@ -229,7 +233,7 @@ describe('handleBabyUpdate', () => {
     const deps = family(undefined, { author: [BABY_ID], partner: [BABY_ID], grandma: ['baby-2'] });
     const after = babyDoc({ usersUids: MEMBERS, measurementsData: [measurementDoc('m1', 'author', { weight: 3.2 })] });
 
-    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, deps);
+    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, UPDATED_AT_MS, deps);
 
     assert.equal(outcome.status, 'sent');
     assert.deepEqual(sentFids(deps.transport), ['fid-partner']);
@@ -240,7 +244,7 @@ describe('handleBabyUpdate', () => {
     const deps = family();
     const after = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('legacy', undefined)] });
 
-    await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, deps);
+    await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, UPDATED_AT_MS, deps);
 
     assert.deepEqual(sentFids(deps.transport), ['fid-author', 'fid-grandma', 'fid-partner']);
   });
@@ -249,7 +253,7 @@ describe('handleBabyUpdate', () => {
     const deps = family();
     const after = babyDoc({ usersUids: ['author'], milestonesData: [milestoneDoc('s1', 'author')] });
 
-    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: ['author'] }), after, deps);
+    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: ['author'] }), after, UPDATED_AT_MS, deps);
 
     assert.deepEqual(outcome, { status: 'no-recipients', added: 1, edited: 0, deleted: 0, type: 'milestone' });
     assert.equal(deps.directory.babiesCalls.length, 0);
@@ -265,7 +269,7 @@ describe('handleBabyUpdate', () => {
     ]);
     const after = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e1', 'author')] });
 
-    await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, deps);
+    await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, UPDATED_AT_MS, deps);
 
     // The recipients' browsers, then every user's copy of them.
     assert.deepEqual(deps.directory.registrationCalls, [['partner', 'grandma']]);
@@ -290,7 +294,7 @@ describe('handleBabyUpdate', () => {
     );
     const after = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e1', 'author', 'האכלה', 'note')] });
 
-    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, deps);
+    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, UPDATED_AT_MS, deps);
 
     assert.deepEqual(outcome, {
       status: 'sent',
@@ -318,7 +322,7 @@ describe('handleBabyUpdate', () => {
     ]);
     const after = babyDoc({ usersUids: ['author', 'partner'], eventsData: [eventDoc('e1', 'author')] });
 
-    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: ['author', 'partner'] }), after, deps);
+    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: ['author', 'partner'] }), after, UPDATED_AT_MS, deps);
 
     assert.deepEqual(outcome, { status: 'no-targets', added: 1, edited: 0, deleted: 0, type: 'event', recipients: 1 });
     assert.equal(deps.transport.messages.length, 0);
@@ -328,7 +332,7 @@ describe('handleBabyUpdate', () => {
     const deps = family([registration('author', 'fid-only', 1_000), registration('partner', 'fid-only', 1_000)]);
     const after = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e1', 'author')] });
 
-    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, deps);
+    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, UPDATED_AT_MS, deps);
 
     assert.deepEqual(outcome, { status: 'no-targets', added: 1, edited: 0, deleted: 0, type: 'event', recipients: 2 });
     assert.equal(deps.transport.messages.length, 0);
@@ -351,7 +355,7 @@ describe('handleBabyUpdate', () => {
     });
     const after = babyDoc({ usersUids: MEMBERS, eventsData: [eventDoc('e1', 'author')] });
 
-    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, {
+    const outcome = await handleBabyUpdate(BABY_ID, babyDoc({ usersUids: MEMBERS }), after, UPDATED_AT_MS, {
       directory: deps.directory,
       transport,
     });
@@ -380,7 +384,7 @@ describe('handleBabyUpdate', () => {
       measurementsData: [measurementDoc('m1', 'author', { height: 50 })],
     });
 
-    const outcome = await handleBabyUpdate(BABY_ID, before, after, deps);
+    const outcome = await handleBabyUpdate(BABY_ID, before, after, UPDATED_AT_MS, deps);
 
     assert.equal(deps.transport.messages.length, 1);
     assert.deepEqual(outcome, {

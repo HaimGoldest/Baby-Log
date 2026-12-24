@@ -233,12 +233,12 @@ describe('formatPush, several items', () => {
 });
 
 describe('toFcmData', () => {
-  it('maps every field to a string and nothing else', () => {
+  it('maps every field and the update time to strings, and nothing else', () => {
     const push = formatPush(BABY_ID, NAME, one(event('e1')));
-    const data = toFcmData(push);
+    const data = toFcmData(push, '1766224800123');
 
-    assert.deepEqual(Object.keys(data).sort(), ['babyId', 'body', 'route', 'tag', 'title', 'type']);
+    assert.deepEqual(Object.keys(data).sort(), ['babyId', 'body', 'route', 'tag', 'title', 'type', 'updatedAtMs']);
     assert.ok(Object.values(data).every((value) => typeof value === 'string'));
-    assert.deepEqual(data, { ...push });
+    assert.deepEqual(data, { ...push, updatedAtMs: '1766224800123' });
   });
 });
