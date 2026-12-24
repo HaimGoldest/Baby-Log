@@ -553,6 +553,15 @@ textarea {
   text-align: start;
 }
 
+/* A slide toggle whose label comes first (labelPosition="before"). Material's
+   [dir=rtl] rule for it asks for an align-end field nested in another, which
+   never exists, so in RTL the label's 4px of padding lands on its outer edge
+   and the switch touches the text. This puts the space between the two, and
+   lines the label up with the text around it. There is no token for it. */
+.mat-mdc-slide-toggle .mdc-form-field--align-end > .mdc-label {
+  padding-inline: 0 12px;
+}
+
 /* Notes in the events panel's long-press menu run to BABY_NOTE_MAX_LENGTH (80),
    which needs two to three lines inside Material's 280px panel cap. The panel
    renders in a CDK overlay outside the component, so these live here and are

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { NonEmpty } from './diff';
+import type { ChangeAction, ItemChange, NonEmpty } from './diff';
 import type {
   BabyItem,
   EventItem,
@@ -9,7 +9,7 @@ import type {
 } from './model';
 import { PushStrings } from './push.strings';
 
-/** `mixed` when one update added items of more than one kind. */
+/** `mixed` when one update changed items of more than one kind. */
 export type PushType = ItemKind | 'mixed';
 
 /**
@@ -23,7 +23,11 @@ export interface PushData {
   /** In-app path with `?babyId=`, relative to the app's origin. */
   route: string;
   babyId: string;
-  /** Notifications with the same tag replace each other. */
+  /**
+   * Notifications with the same tag replace each other, without a second
+   * alert. It names the item and not the action, so an edit or a delete takes
+   * the place of an unread notification about the same item.
+   */
   tag: string;
   type: PushType;
 }
@@ -82,23 +86,28 @@ function route(type: PushType, babyId: string): string {
   return `${ROUTES[type]}?babyId=${encodeURIComponent(babyId)}`;
 }
 
-function eventPush(babyName: string, event: EventItem): Pick<PushData, 'title' | 'body'> {
+type PushText = Pick<PushData, 'title' | 'body'>;
+
+function eventPush(babyName: string, action: ChangeAction, event: EventItem): PushText {
+  const strings = PushStrings.ACTIONS[action];
   const category = event.categoryValue;
   let body: string;
   if (!category) {
-    body = PushStrings.EVENT_ADDED_WITHOUT_CATEGORY;
+    body = strings.EVENT_WITHOUT_CATEGORY;
   } else if (event.comment) {
-    body = PushStrings.eventAddedWithComment(category, isolate(event.comment, NOTE_MAX));
+    body = strings.eventWithComment(category, isolate(event.comment, NOTE_MAX));
   } else {
-    body = PushStrings.eventAdded(category);
+    body = strings.event(category);
   }
   return { title: title(babyName, category), body };
 }
 
 function measurementPush(
   babyName: string,
+  action: ChangeAction,
   measurement: MeasurementItem,
-): Pick<PushData, 'title' | 'body'> {
+): PushText {
+  const strings = PushStrings.ACTIONS[action];
   const values: string[] = [];
   if (measurement.weight !== null) {
     values.push(PushStrings.weight(numberFormat.format(measurement.weight)));
@@ -112,44 +121,61 @@ function measurementPush(
   return {
     title: title(babyName, PushStrings.GROWTH_TOPIC),
     body: values.length
-      ? PushStrings.measurementAdded(values.join(PushStrings.MEASUREMENT_VALUE_SEPARATOR))
-      : PushStrings.MEASUREMENT_ADDED_WITHOUT_VALUES,
+      ? strings.measurement(values.join(PushStrings.MEASUREMENT_VALUE_SEPARATOR))
+      : strings.MEASUREMENT_WITHOUT_VALUES,
   };
 }
 
 function milestonePush(
   babyName: string,
+  action: ChangeAction,
   milestone: MilestoneItem,
-): Pick<PushData, 'title' | 'body'> {
+): PushText {
+  const strings = PushStrings.ACTIONS[action];
   return {
-    title: title(babyName, PushStrings.MILESTONE_TOPIC),
+    title: title(babyName, strings.MILESTONE_TOPIC),
     body: milestone.description
-      ? isolate(milestone.description, NOTE_MAX)
-      : PushStrings.MILESTONE_ADDED_WITHOUT_DESCRIPTION,
+      ? strings.milestone(isolate(milestone.description, NOTE_MAX))
+      : strings.MILESTONE_WITHOUT_DESCRIPTION,
   };
 }
 
-function singlePush(babyName: string, item: BabyItem): Pick<PushData, 'title' | 'body'> {
+function singlePush(babyName: string, { action, item }: ItemChange): PushText {
   switch (item.kind) {
     case 'event':
-      return eventPush(babyName, item);
+      return eventPush(babyName, action, item);
     case 'measurement':
-      return measurementPush(babyName, item);
+      return measurementPush(babyName, action, item);
     case 'milestone':
-      return milestonePush(babyName, item);
+      return milestonePush(babyName, action, item);
   }
 }
 
-const BATCH_SUMMARIES: Readonly<Record<PushType, (count: string) => string>> = {
-  event: PushStrings.eventsAdded,
-  measurement: PushStrings.measurementsAdded,
-  milestone: PushStrings.milestonesAdded,
-  mixed: PushStrings.updatesAdded,
-};
+/** The one value every entry shares, or null when they differ. */
+function shared<T>(values: readonly T[]): T | null {
+  const [first] = values;
+  return first !== undefined && values.every((value) => value === first) ? first : null;
+}
+
+/** Each kind's summary phrase; `mixed` counts items of several kinds. */
+const SUMMARY_PHRASES = {
+  event: 'events',
+  measurement: 'measurements',
+  milestone: 'milestones',
+  mixed: 'items',
+} as const satisfies Record<PushType, string>;
+
+function summary(changes: readonly ItemChange[], type: PushType): string {
+  const count = numberFormat.format(changes.length);
+  const action = shared(changes.map((change) => change.action));
+  return action
+    ? PushStrings.ACTIONS[action][SUMMARY_PHRASES[type]](count)
+    : PushStrings.changesMade(count);
+}
 
 /**
  * The same items always give the same tag, whatever their order, so a
- * retried delivery replaces its notification instead of adding another.
+ * repeated delivery never adds a second notification.
  */
 function batchTag(items: readonly BabyItem[]): string {
   const keys = items.map((item) => `${item.kind}:${item.uid}`).sort();
@@ -158,18 +184,19 @@ function batchTag(items: readonly BabyItem[]): string {
 }
 
 /**
- * Builds the notification for the items one update added: the item itself
- * when there is one, otherwise one summary with the count.
+ * Builds the notification for the items one update added, edited or deleted:
+ * the item itself when there is one, otherwise one summary with the count.
  */
 export function formatPush(
   babyId: string,
   babyName: string,
-  items: NonEmpty<BabyItem>,
+  changes: NonEmpty<ItemChange>,
 ): PushData {
-  if (items.length === 1) {
-    const [item] = items;
+  if (changes.length === 1) {
+    const [change] = changes;
+    const { item } = change;
     return {
-      ...singlePush(babyName, item),
+      ...singlePush(babyName, change),
       route: route(item.kind, babyId),
       babyId,
       tag: `${item.kind}-${item.uid}`,
@@ -177,12 +204,11 @@ export function formatPush(
     };
   }
 
-  const kinds = new Set(items.map((item) => item.kind));
-  const [onlyKind] = kinds;
-  const type: PushType = kinds.size === 1 && onlyKind ? onlyKind : 'mixed';
+  const items = changes.map((change) => change.item);
+  const type: PushType = shared(items.map((item) => item.kind)) ?? 'mixed';
   return {
     title: title(babyName, ''),
-    body: BATCH_SUMMARIES[type](numberFormat.format(items.length)),
+    body: summary(changes, type),
     route: route(type, babyId),
     babyId,
     tag: batchTag(items),
@@ -190,8 +216,13 @@ export function formatPush(
   };
 }
 
-/** The FCM `data` map: string values only, one per `PushData` field. */
-export function toFcmData(push: PushData): Record<string, string> {
+/**
+ * The FCM `data` map: string values only, one per `PushData` field, plus the
+ * time the service worker orders messages with the same tag by.
+ *
+ * @param updatedAtMs When the update was committed, in epoch milliseconds.
+ */
+export function toFcmData(push: PushData, updatedAtMs: string): Record<string, string> {
   return {
     title: push.title,
     body: push.body,
@@ -199,5 +230,6 @@ export function toFcmData(push: PushData): Record<string, string> {
     babyId: push.babyId,
     tag: push.tag,
     type: push.type,
+    updatedAtMs,
   };
 }

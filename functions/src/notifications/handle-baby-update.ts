@@ -1,4 +1,10 @@
-import { authorsOf, findAdditions, listAdditions } from './diff';
+import {
+  authorsOf,
+  findChanges,
+  mutationActor,
+  type ChangeAction,
+  type ItemChange,
+} from './diff';
 import { formatPush, toFcmData, type PushType } from './formatter';
 import { parseBaby } from './model';
 import {
@@ -14,51 +20,85 @@ export interface BabyUpdateDependencies {
   transport: PushTransport;
 }
 
-/** What one baby update led to; logged, and asserted by the tests. */
+/** How many items an update changed, per action. */
+type ChangeCounts = Record<ChangeAction, number>;
+
+interface NotifiedChanges extends ChangeCounts {
+  type: PushType;
+}
+
+/**
+ * What one baby update led to; logged, and asserted by the tests.
+ * `unattributed`: only edits and deletes, by an app version from before
+ * `lastMutation`, so nobody could be left out and nothing was sent.
+ */
 export type BabyUpdateOutcome =
-  | { status: 'no-additions' }
-  | { status: 'no-recipients'; added: number; type: PushType }
-  | { status: 'no-targets'; added: number; type: PushType; recipients: number }
-  | {
+  | { status: 'no-changes' }
+  | ({ status: 'unattributed' } & ChangeCounts)
+  | ({ status: 'no-recipients' } & NotifiedChanges)
+  | ({ status: 'no-targets'; recipients: number } & NotifiedChanges)
+  | ({
       status: 'sent';
-      added: number;
-      type: PushType;
       recipients: number;
       targets: number;
       delivered: number;
       failed: number;
       pruned: number;
-    };
+    } & NotifiedChanges);
+
+function countChanges(changes: readonly ItemChange[]): ChangeCounts {
+  const counts: ChangeCounts = { added: 0, edited: 0, deleted: 0 };
+  for (const { action } of changes) {
+    counts[action]++;
+  }
+  return counts;
+}
 
 /**
- * Notifies a baby's other members about the items one update added:
- * 1. diffs the three lists by uid, and stops unless something was added;
+ * Notifies a baby's other members about the items one update added, edited or
+ * deleted:
+ * 1. diffs the three lists by uid, leaves out the edits and deletes it cannot
+ *    attribute, and stops when nothing is left;
  * 2. builds one notification (the item, or a summary of several);
- * 3. picks the members other than the authors who still list the baby;
+ * 3. picks the members who still list the baby, other than whoever made the
+ *    changes;
  * 4. reads the recipients' browsers, then every user's registration of them,
  *    and keeps the browsers a recipient registered last;
  * 5. sends, then deletes the registrations FCM reports as gone.
  *
  * @param before The document data before the update (`undefined` if absent).
  * @param after The document data after the update.
+ * @param updatedAtMs When the update was committed, in epoch milliseconds.
  */
 export async function handleBabyUpdate(
   babyId: string,
   before: unknown,
   after: unknown,
+  updatedAtMs: string,
   { directory, transport }: BabyUpdateDependencies,
 ): Promise<BabyUpdateOutcome> {
   const previous = parseBaby(before);
   const current = parseBaby(after);
-  const items = listAdditions(findAdditions(previous, current));
-  if (!items) {
-    return { status: 'no-additions' };
+  const changes = findChanges(previous, current);
+  if (!changes.length) {
+    return { status: 'no-changes' };
   }
 
-  const push = formatPush(babyId, current.name, items);
-  const summary = { added: items.length, type: push.type };
+  // Added items name their author. An edit or a delete without a fresh stamp
+  // could be anyone's, and notifying everyone would include the one who made it.
+  const actor = mutationActor(previous, current);
+  const [first, ...rest] = actor
+    ? changes
+    : changes.filter((change) => change.action === 'added');
+  if (!first) {
+    return { status: 'unattributed', ...countChanges(changes) };
+  }
+  const notified = [first, ...rest] as const;
 
-  const authors = authorsOf(items);
+  const push = formatPush(babyId, current.name, notified);
+  const summary = { ...countChanges(notified), type: push.type };
+
+  const authors = authorsOf(notified, actor);
   const candidates = candidateRecipients(current.usersUids, authors);
   const recipients = candidates.length
     ? confirmMembership(candidates, await directory.babiesOf(candidates), babyId)
@@ -80,7 +120,7 @@ export async function handleBabyUpdate(
   const report = await deliver(
     transport,
     targets.map((target) => target.fid),
-    toFcmData(push),
+    toFcmData(push, updatedAtMs),
   );
 
   // Every copy of a dead FID goes, whichever user holds it.

@@ -16,7 +16,8 @@ export class MilestonesService {
   private firestoreHelper = inject(FireStoreHelperService);
   private babiesStore = inject(BabiesStore);
   private sessionStore = inject(SessionStore);
-  private babiesCollection = inject(BabiesService).babiesCollection;
+  private babiesService = inject(BabiesService);
+  private babiesCollection = this.babiesService.babiesCollection;
   private readonly milestonesField = 'milestonesData' as const;
   private readonly babyUid = computed(() => this.babiesStore.baby()?.uid);
   private readonly userUid = computed(() => this.sessionStore.user()?.uid);
@@ -84,11 +85,13 @@ export class MilestonesService {
    * Removes a milestone inside a transaction, so unrelated concurrent changes
    * to the milestones array are preserved.
    *
-   * The milestone stays `saving` until it is gone from the list.
+   * The milestone stays `saving` until it is gone from the list. Stamped with
+   * the signed-in user's uid as the one who deleted it.
    */
   public async deleteMilestone(milestone: BabyMilestone): Promise<void> {
     try {
       const babyUid = this.requireBabyUid();
+      const userUid = this.requireUserUid();
 
       await this.pending.track(
         milestone.uid,
@@ -98,7 +101,8 @@ export class MilestonesService {
             this.babiesCollection,
             babyUid,
             this.milestonesField,
-            (current) => current.filter((m) => m.uid !== milestone.uid)
+            (current) => current.filter((m) => m.uid !== milestone.uid),
+            this.babiesService.mutationStamp(userUid)
           ),
         (milestones) => !milestones.some((m) => m.uid === milestone.uid)
       );
@@ -113,11 +117,13 @@ export class MilestonesService {
    * Replaces a milestone in place inside a transaction, so unrelated
    * concurrent changes to the milestones array are preserved.
    *
-   * The milestone stays `saving` until the list shows the edit.
+   * The milestone stays `saving` until the list shows the edit. Stamped with
+   * the signed-in user's uid as the one who edited it.
    */
   public async updateMilestone(updatedMilestone: BabyMilestone): Promise<void> {
     try {
       const babyUid = this.requireBabyUid();
+      const userUid = this.requireUserUid();
 
       await this.pending.track(
         updatedMilestone.uid,
@@ -140,7 +146,8 @@ export class MilestonesService {
               const next = [...current];
               next[index] = updatedMilestone;
               return next;
-            }
+            },
+            this.babiesService.mutationStamp(userUid)
           ),
         (milestones) =>
           milestones.some((m) => this.matchesEdit(m, updatedMilestone))
@@ -161,11 +168,11 @@ export class MilestonesService {
     return babyUid;
   }
 
-  /** The author of a new milestone; a milestone is never added signed out. */
+  /** Who makes a change: the author of a new milestone, or whoever edits or deletes one. */
   private requireUserUid(): string {
     const userUid = this.userUid();
     if (!userUid) {
-      throw new Error('No user is signed in, cannot add a baby milestone.');
+      throw new Error('No user is signed in, cannot modify baby milestones.');
     }
     return userUid;
   }

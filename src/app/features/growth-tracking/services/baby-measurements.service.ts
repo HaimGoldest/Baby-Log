@@ -16,7 +16,8 @@ export class BabyMeasurementsService {
   private firestoreHelper = inject(FireStoreHelperService);
   private babiesStore = inject(BabiesStore);
   private sessionStore = inject(SessionStore);
-  private babiesCollection = inject(BabiesService).babiesCollection;
+  private babiesService = inject(BabiesService);
+  private babiesCollection = this.babiesService.babiesCollection;
   private readonly measurementsField = 'measurementsData' as const;
   private readonly babyUid = computed(() => this.babiesStore.baby()?.uid);
   private readonly userUid = computed(() => this.sessionStore.user()?.uid);
@@ -78,13 +79,15 @@ export class BabyMeasurementsService {
    * Removes a measurement inside a transaction, so unrelated concurrent
    * changes to the measurements array are preserved.
    *
-   * The measurement stays `saving` until it is gone from the list.
+   * The measurement stays `saving` until it is gone from the list. Stamped with
+   * the signed-in user's uid as the one who deleted it.
    */
   public async deleteMeasurement(
     measurement: BabyMeasurement
   ): Promise<void> {
     try {
       const babyUid = this.requireBabyUid();
+      const userUid = this.requireUserUid();
 
       await this.pending.track(
         measurement.uid,
@@ -94,7 +97,8 @@ export class BabyMeasurementsService {
             this.babiesCollection,
             babyUid,
             this.measurementsField,
-            (current) => current.filter((m) => m.uid !== measurement.uid)
+            (current) => current.filter((m) => m.uid !== measurement.uid),
+            this.babiesService.mutationStamp(userUid)
           ),
         (measurements) => !measurements.some((m) => m.uid === measurement.uid)
       );
@@ -109,13 +113,15 @@ export class BabyMeasurementsService {
    * Replaces a measurement in place inside a transaction, so unrelated
    * concurrent changes to the measurements array are preserved.
    *
-   * The measurement stays `saving` until the list shows the edit.
+   * The measurement stays `saving` until the list shows the edit. Stamped with
+   * the signed-in user's uid as the one who edited it.
    */
   public async updateMeasurement(
     updatedMeasurement: BabyMeasurement
   ): Promise<void> {
     try {
       const babyUid = this.requireBabyUid();
+      const userUid = this.requireUserUid();
 
       await this.pending.track(
         updatedMeasurement.uid,
@@ -138,7 +144,8 @@ export class BabyMeasurementsService {
               const next = [...current];
               next[index] = updatedMeasurement;
               return next;
-            }
+            },
+            this.babiesService.mutationStamp(userUid)
           ),
         (measurements) =>
           measurements.some((m) => this.matchesEdit(m, updatedMeasurement))
@@ -159,11 +166,11 @@ export class BabyMeasurementsService {
     return babyUid;
   }
 
-  /** The author of a new measurement; a measurement is never added signed out. */
+  /** Who makes a change: the author of a new measurement, or whoever edits or deletes one. */
   private requireUserUid(): string {
     const userUid = this.userUid();
     if (!userUid) {
-      throw new Error('No user is signed in, cannot add a baby measurement.');
+      throw new Error('No user is signed in, cannot modify baby measurements.');
     }
     return userUid;
   }

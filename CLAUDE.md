@@ -32,7 +32,13 @@ npm run test:emulators            # rules and trigger tests in throwaway Auth, F
 
 `test:emulators` needs ports 9099, 8080 and 5001 free, so stop other emulators first; it starts empty and never touches `./firebase-emulator-data`.
 
-The web app has no test runner: do not create `*.spec.ts` files, test scaffolding or test configuration for it unless explicitly asked. Cloud Functions tests sit next to their code: `functions/src/**/*.test.ts` (unit) and `functions/src/integration/*.itest.ts` (emulator).
+When `src/babylog-sw.js` changes, also run this. It must finish with 0 failures:
+
+```powershell
+npm run test:sw                   # push handling of the real worker in headless Chrome; no build or emulators
+```
+
+The web app has no test runner: do not create `*.spec.ts` files, test scaffolding or test configuration for it unless explicitly asked. The one intentional exception is `scripts/babylog-sw.test.mjs` (`test:sw`); keep it. Cloud Functions tests sit next to their code: `functions/src/**/*.test.ts` (unit) and `functions/src/integration/*.itest.ts` (emulator).
 
 ## Hard rules
 

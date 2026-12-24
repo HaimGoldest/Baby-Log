@@ -15,6 +15,19 @@ export interface Baby {
   milestonesData?: BabyMilestone[];
   imageUrl?: string;
   usersUids: string[];
+  /**
+   * Who last edited or deleted an item, so the push-notification function can
+   * skip them. Written only by `mutateArray`, in the same transaction as the
+   * change, with `BabiesService.mutationStamp`. Absent until the first one.
+   */
+  lastMutation?: BabyMutation;
+}
+
+export interface BabyMutation {
+  /** The user who made the change; the rules accept only the writer's own uid. */
+  byUid: string;
+  /** The server's time of the write, which tells a new stamp from an old one. */
+  at: Date;
 }
 
 /** A dated developmental milestone, such as a first step. */

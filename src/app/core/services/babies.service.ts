@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { Baby } from '../../models/baby.model';
+import { Baby, BabyMutation } from '../../models/baby.model';
 import { FireStoreHelperService } from '../firebase/fire-store-helper.service';
 import { FireStorageHelperService } from '../firebase/fire-storage-helper.service';
 
@@ -61,6 +61,22 @@ export class BabiesService {
       this.usersField,
       userUid,
     );
+  }
+
+  /**
+   * The `lastMutation` field that names who edited or deleted an item. Pass it
+   * to `mutateArray` with every such change: the push-notification function
+   * sends nothing for one it cannot attribute.
+   */
+  public mutationStamp(userUid: string): {
+    lastMutation: Record<keyof BabyMutation, unknown>;
+  } {
+    return {
+      lastMutation: {
+        byUid: userUid,
+        at: this.firestoreHelper.serverTimestamp(),
+      },
+    };
   }
 
   public delete(babyUid: string): Promise<void> {

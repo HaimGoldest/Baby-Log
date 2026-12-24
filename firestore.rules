@@ -38,6 +38,10 @@ rules_version = '2';
 //   - usersUids: list (required, <= 50) - the members who can open the baby
 //   - eventsData, measurementsData: list (required)
 //   - milestonesData: list (optional, absent on babies created before it)
+//   - lastMutation: map { byUid, at } (optional) - who last edited or deleted
+//     an item, written with that change. byUid is always the writer and at the
+//     server time of the write, so the notification function can trust it.
+//     App versions from before it leave it as it was.
 //   The three lists hold maps that rules cannot loop over, so their items are
 //   not validated one by one; the 1 MiB document limit bounds them.
 //
@@ -126,12 +130,23 @@ service cloud.firestore {
 
     function babyFields() {
       return ['uid', 'name', 'gender', 'birthDate', 'imageUrl', 'usersUids',
-        'eventsData', 'measurementsData', 'milestonesData'];
+        'eventsData', 'measurementsData', 'milestonesData', 'lastMutation'];
     }
 
     function requiredBabyFields() {
       return ['uid', 'name', 'gender', 'birthDate', 'usersUids', 'eventsData',
         'measurementsData'];
+    }
+
+    // The stamp names its writer, at the time of the write: nobody can blame
+    // an edit or a delete on someone else, or reuse an earlier stamp.
+    function isOwnMutationStamp(value) {
+      return isSignedIn()
+        && value is map
+        && value.keys().hasAll(['byUid', 'at'])
+        && value.keys().hasOnly(['byUid', 'at'])
+        && value.byUid == request.auth.uid
+        && value.at == request.time;
     }
 
     function isValidBaby(data, babyId, keys) {
@@ -145,7 +160,8 @@ service cloud.firestore {
           || (data.usersUids is list && data.usersUids.size() <= 50))
         && (!keys.hasAny(['eventsData']) || data.eventsData is list)
         && (!keys.hasAny(['measurementsData']) || data.measurementsData is list)
-        && (!keys.hasAny(['milestonesData']) || data.milestonesData is list);
+        && (!keys.hasAny(['milestonesData']) || data.milestonesData is list)
+        && (!keys.hasAny(['lastMutation']) || isOwnMutationStamp(data.lastMutation));
     }
 
     function isMember() {

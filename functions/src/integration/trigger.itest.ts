@@ -10,6 +10,7 @@ import {
   EmulatorClient,
   eventually,
   expectOk,
+  mutationWrite,
   runId,
   setWrite,
   sleep,
@@ -61,6 +62,19 @@ function event(uid: string, createdByUid: string | undefined, comment = ''): Rec
   };
 }
 
+function measurement(uid: string, createdByUid: string, weight: number): Record<string, unknown> {
+  return { uid, date: at(0), weight, height: null, headMeasure: null, createdByUid };
+}
+
+function milestone(uid: string, createdByUid: string, description: string): Record<string, unknown> {
+  return { uid, date: at(0), description, createdByUid };
+}
+
+/** The co-member's uid in the family seeded with this label. */
+function bobOf(label: string): string {
+  return `bob-${label}-${run}`;
+}
+
 /**
  * Bob is the member to notify. Carol is a member whose profile no longer
  * lists the baby, and Dave lists it without being a member: neither may be
@@ -69,11 +83,16 @@ function event(uid: string, createdByUid: string | undefined, comment = ''): Rec
  * - a tablet Bob registered before Alice did: now Alice's, so skipped;
  * - a desktop Alice registered before Bob did: now Bob's, so sent to;
  * - Alice's own browser, never sent to while she is the author.
+ *
+ * @param lists The baby's lists, instead of one event Alice added.
  */
-async function seedFamily(label: string): Promise<Family> {
+async function seedFamily(
+  label: string,
+  lists: Record<string, unknown> = { eventsData: [event('e0', alice.uid)] },
+): Promise<Family> {
   const id = `${label}-${run}`;
   const babyId = `baby-${id}`;
-  const bob = `bob-${id}`;
+  const bob = bobOf(label);
   const carol = `carol-${id}`;
   const dave = `dave-${id}`;
   const fid = (name: string): string => `${name}-${id}`;
@@ -93,8 +112,9 @@ async function seedFamily(label: string): Promise<Family> {
       birthDate: new Date('2026-06-01T00:00:00Z'),
       imageUrl: null,
       usersUids: [alice.uid, bob, carol],
-      eventsData: [event('e0', alice.uid)],
+      eventsData: [],
       measurementsData: [],
+      ...lists,
     },
     [`${registrations(bob)}/phone`]: { fid: fid('bob-phone'), updatedAt: at(1) },
     [`${registrations(bob)}/old-laptop`]: { fid: deadFid, updatedAt: at(1) },
@@ -117,6 +137,13 @@ function baby(family: Family): string {
   return client.name(`babies/${family.babyId}`);
 }
 
+/** When the baby was last updated, as its messages carry it. */
+async function updatedAtMs(family: Family): Promise<string> {
+  const reply = await client.get(`babies/${family.babyId}`, 'owner');
+  expectOk(reply, 'read the baby');
+  return String(Date.parse((reply.body as { updateTime: string }).updateTime));
+}
+
 async function capturesFor(babyId: string): Promise<CapturedMessage[]> {
   const captures = await client.readAll('emulatorPushCaptures');
   return captures
@@ -133,6 +160,10 @@ async function expectCaptures(babyId: string, count: number): Promise<CapturedMe
   const captures = await capturesFor(babyId);
   assert.equal(captures.length, count, `expected exactly ${String(count)} message(s)`);
   return captures;
+}
+
+function bodiesByTag(captures: readonly CapturedMessage[]): Record<string, string | undefined> {
+  return Object.fromEntries<string | undefined>(captures.map(({ data }) => [data.tag ?? '', data.body]));
 }
 
 /** Bob's three browsers; never the tablet Alice now holds, Alice's own, Carol's or Dave's. */
@@ -160,6 +191,7 @@ describe('onBabyUpdated in the emulators', () => {
       babyId: family.babyId,
       tag: 'event-e1',
       type: 'event',
+      updatedAtMs: await updatedAtMs(family),
     });
     assert.deepEqual(message.webpush, { headers: { Urgency: 'high' } });
     assert.equal('notification' in message, false);
@@ -208,11 +240,118 @@ describe('onBabyUpdated in the emulators', () => {
     assert.equal(message.data.type, 'milestone');
   });
 
-  it('stays silent for edits, deletes and other changes', async () => {
-    const family = await seedFamily('silent');
+  it('notifies about an edit, even the user who added the item, but never the one who edited it', async () => {
+    // Bob added all three; Alice edits them, one write each, as the app does.
+    const family = await seedFamily('edit', {
+      eventsData: [event('e1', bobOf('edit'), 'bottle 120ml')],
+      measurementsData: [measurement('m1', bobOf('edit'), 3.45)],
+      milestonesData: [milestone('s1', bobOf('edit'), 'צעד ראשון')],
+    });
+
+    await asAlice(
+      mutationWrite(baby(family), { eventsData: [event('e1', family.bob, 'bottle 150ml')] }, alice.uid),
+    );
+    const [message] = await expectCaptures(family.babyId, 1);
+    assert.ok(message);
+    assert.deepEqual([...message.fids].sort(), expectedFids(family));
+    assert.deepEqual(message.data, {
+      title: `${FSI}נועה${PDI} • האכלה`,
+      body: `עודכן אירוע: האכלה (${FSI}bottle 150ml${PDI})`,
+      route: `/baby-events?babyId=${family.babyId}`,
+      babyId: family.babyId,
+      tag: 'event-e1',
+      type: 'event',
+      updatedAtMs: await updatedAtMs(family),
+    });
+
+    await asAlice(mutationWrite(baby(family), { measurementsData: [measurement('m1', family.bob, 3.5)] }, alice.uid));
+    await asAlice(
+      mutationWrite(baby(family), { milestonesData: [milestone('s1', family.bob, 'שני צעדים')] }, alice.uid),
+    );
+    const bodies = bodiesByTag(await expectCaptures(family.babyId, 3));
+    assert.equal(bodies['measurement-m1'], 'עודכנה מדידה: משקל 3.5 ק"ג');
+    assert.equal(bodies['milestone-s1'], `עודכנה אבן דרך: ${FSI}שני צעדים${PDI}`);
+  });
+
+  it('notifies about a delete with what was deleted, under the tag of the item', async () => {
+    const family = await seedFamily('delete', {
+      eventsData: [event('e1', bobOf('delete'), 'bottle 120ml')],
+      measurementsData: [measurement('m1', bobOf('delete'), 3.45)],
+      milestonesData: [milestone('s1', bobOf('delete'), 'צעד ראשון')],
+    });
+
+    await asAlice(mutationWrite(baby(family), { eventsData: [] }, alice.uid));
+    await asAlice(mutationWrite(baby(family), { measurementsData: [] }, alice.uid));
+    await asAlice(mutationWrite(baby(family), { milestonesData: [] }, alice.uid));
+
+    const captures = await expectCaptures(family.babyId, 3);
+    // The first delete prunes Bob's dead browser, so the later ones may skip it.
+    const live = expectedFids(family).filter((fid) => fid !== family.deadFid);
+    for (const { fids } of captures) {
+      assert.deepEqual(fids.filter((fid) => fid !== family.deadFid).sort(), live);
+    }
+    assert.deepEqual(bodiesByTag(captures), {
+      'event-e1': `נמחק אירוע: האכלה (${FSI}bottle 120ml${PDI})`,
+      'measurement-m1': 'נמחקה מדידה: משקל 3.45 ק"ג',
+      'milestone-s1': `נמחקה אבן דרך: ${FSI}צעד ראשון${PDI}`,
+    });
+  });
+
+  it('sends one summary for a mixed update', async () => {
+    const family = await seedFamily('mixed-actions', {
+      eventsData: [event('e1', bobOf('mixed-actions')), event('e2', bobOf('mixed-actions'))],
+    });
+
+    await asAlice(
+      mutationWrite(
+        baby(family),
+        { eventsData: [event('e1', family.bob, 'נערך'), event('e3', alice.uid)] },
+        alice.uid,
+      ),
+    );
+
+    const [message] = await expectCaptures(family.babyId, 1);
+    assert.ok(message);
+    assert.deepEqual([...message.fids].sort(), expectedFids(family));
+    assert.equal(message.data.title, `${FSI}נועה${PDI}`);
+    assert.equal(message.data.body, 'בוצעו 3 שינויים');
+    assert.equal(message.data.type, 'event');
+  });
+
+  it('stays silent for a save that changes nothing the app shows', async () => {
+    const logged = { ...event('e1', alice.uid, '120'), time: new Date('2026-12-20T08:00:42.500Z') };
+    const family = await seedFamily('no-op', { eventsData: [logged] });
+
+    // The event form drops the seconds, and the card stamps the editor's name.
+    const saved = { ...logged, time: new Date('2026-12-20T08:00:00Z'), lastEditedBy: 'Alice' };
+    await asAlice(mutationWrite(baby(family), { eventsData: [saved] }, alice.uid));
+    await asAlice(arrayWrite(baby(family), { eventsData: { union: [event('sentinel', alice.uid)] } }));
+
+    const [message] = await expectCaptures(family.babyId, 1);
+    assert.equal(message?.data.tag, 'event-sentinel');
+  });
+
+  it('stays silent for edits and deletes of an older app version, with no stamp or an old one', async () => {
+    const family = await seedFamily('unstamped');
 
     await asAlice(updateWrite(baby(family), { eventsData: [event('e0', alice.uid, 'נערך')] }));
+    // A current version stamps an edit, and the stamp stays on the baby.
+    await asAlice(mutationWrite(baby(family), { eventsData: [event('e0', alice.uid, 'חתום')] }, alice.uid));
+    // The older version writes around it, so its changes are nobody's.
+    await asAlice(updateWrite(baby(family), { eventsData: [event('e0', alice.uid, 'שוב')] }));
     await asAlice(updateWrite(baby(family), { eventsData: [] }));
+    await asAlice(arrayWrite(baby(family), { eventsData: { union: [event('sentinel', alice.uid)] } }));
+
+    const bodies = bodiesByTag(await expectCaptures(family.babyId, 2));
+    assert.deepEqual(bodies, {
+      'event-e0': `עודכן אירוע: האכלה (${FSI}חתום${PDI})`,
+      'event-sentinel': 'נוסף אירוע: האכלה',
+    });
+  });
+
+  it('stays silent for changes to the photo and the members', async () => {
+    const family = await seedFamily('silent');
+
     await asAlice(updateWrite(baby(family), { imageUrl: 'https://example.test/baby.jpg' }));
     expectOk(
       await client.commit([arrayWrite(baby(family), { usersUids: { union: [`dave-silent-${run}`] } })], 'owner'),
