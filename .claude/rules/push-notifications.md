@@ -76,7 +76,9 @@ Push is set per browser and per user. FCM knows a browser by its Firebase Instal
 
 ## Platforms
 
-- **iOS and iPadOS.** Web push works only from 16.4, and only in the app added to the home screen; elsewhere the panel shows the instruction. Safari may revoke a subscription when pushes arrive without a visible notification, which is what happens while the app is open and visible. If iOS users lose notifications, show them on iOS even when the app is visible.
+- **iOS and iPadOS.** Web push works only from 16.4, and only in the app added to the home screen; elsewhere the panel shows the instruction. Safari may revoke a subscription when pushes arrive without showing a notification, which happens in two cases:
+  - the app is visible (`visibilityState === 'visible'`). If iOS users lose notifications, show them on iOS even then;
+  - rarely, an outdated or duplicate push is dropped, because a notification with the same `tag` that is as new or newer is already displayed.
 - **Android.** The badge is drawn as a one-colour mask of `icon-192.png`, so it appears as a filled shape. A monochrome badge icon would fix it.
 
 ## Testing
