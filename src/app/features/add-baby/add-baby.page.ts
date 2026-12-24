@@ -1,8 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -16,11 +18,14 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 
+import { OfflineError } from '../../core/firebase/fire-store-helper.service';
 import { AppService } from '../../core/services/app.service';
+import { NotificationService } from '../../core/services/notification.service';
 import { BabiesStore } from '../../core/stores/babies/babies.store';
 import { SessionStore } from '../../core/stores/session/session.store';
 import { AppRoute } from '../../enums/app-route.enum';
 import { Gender } from '../../enums/gender.enum';
+import { PhotoPickerComponent } from '../../shared/components/photo-picker/photo-picker.component';
 import AddBabyStrings from './add-baby.strings';
 
 @Component({
@@ -35,6 +40,7 @@ import AddBabyStrings from './add-baby.strings';
     MatButtonModule,
     MatCardModule,
     MatIconModule,
+    PhotoPickerComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-add-baby',
@@ -46,8 +52,28 @@ export class AddBabyPage {
   private sessionStore = inject(SessionStore);
   private babiesStore = inject(BabiesStore);
   private router = inject(Router);
+  private notificationService = inject(NotificationService);
+
+  private readonly photoPicker = viewChild(PhotoPickerComponent);
 
   public readonly isNewBabyMode = signal(true);
+
+  /**
+   * Submitting has to wait for a chosen photo, which would otherwise be left
+   * out, or an earlier one uploaded in its place. Read from the picker instead
+   * of from an output: switching modes removes the picker, and it could then
+   * no longer report that it is done.
+   */
+  public readonly isPreparingPhoto = computed(
+    () => this.photoPicker()?.isPreparing() ?? false,
+  );
+
+  /**
+   * Whether a submission is under way. Each one creates a baby, so a second
+   * click must not start another. Kept here rather than read from
+   * `AppService.isLoading`, which the session store also switches off.
+   */
+  public readonly isSubmitting = signal(false);
 
   /**
    * A signal, not a plain field: it is set from a rejected promise, long after
@@ -71,33 +97,38 @@ export class AddBabyPage {
   }
 
   /**
-   * No loading state: a local file reads in milliseconds. The global spinner
-   * this used to toggle never covered the read, and stayed on for good when
-   * the input came back empty.
+   * Only previewed here: it is uploaded on submit, once the baby exists. The
+   * preview has no loading state, since the picker already made the photo small
+   * and it reads in milliseconds.
    */
-  public onImageSelected(event: Event): void {
-    const file = (event.target as HTMLInputElement).files?.[0];
-
-    // Mirror the input: when it comes back empty, drop the previous image
-    // too, so the preview always shows what will be uploaded.
-    this.selectedImage = file ?? null;
-    this.imagePreview.set(null);
-    if (!file) return;
+  public onPhotoPicked(photo: File): void {
+    this.selectedImage = photo;
 
     const reader = new FileReader();
     reader.onload = () => {
       // Reads can finish out of order: a slow read of an earlier pick must
       // not replace the preview of the file that is actually selected.
-      if (this.selectedImage === file) {
+      if (this.selectedImage === photo) {
         this.imagePreview.set(reader.result as string);
       }
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(photo);
   }
 
   public async onSubmit(form: NgForm): Promise<void> {
-    if (!form.valid) return;
+    // Checked here too: a second click can come before the button is disabled.
+    if (this.isSubmitting()) return;
+    if (!form.valid || this.isPreparingPhoto()) return;
 
+    // Offline, Firestore would queue a new baby and settle only on reconnect:
+    // the page would hang, and after a reload the baby would be saved but
+    // missing from the user's list.
+    if (!navigator.onLine) {
+      this.showErrorMessage(this.strings.CONNECTION_REQUIRED);
+      return;
+    }
+
+    this.isSubmitting.set(true);
     this.clearErrorMessage();
     this.appService.isLoading.set(true);
 
@@ -117,6 +148,7 @@ export class AddBabyPage {
       this.showErrorMessage(this.strings.ADD_BABY_FAILED);
     } finally {
       this.appService.isLoading.set(false);
+      this.isSubmitting.set(false);
     }
   }
 
@@ -156,12 +188,21 @@ export class AddBabyPage {
     }
   }
 
+  /**
+   * A failure here is a notification, not an inline message: the baby is saved
+   * by now, so the page is left either way and its own message with it.
+   */
   private async uploadBabyImage(): Promise<void> {
     const baby = this.babiesStore.baby();
     try {
       await this.babiesStore.uploadImage(baby.uid, this.selectedImage);
-    } catch {
-      this.showErrorMessage(this.strings.UPLOAD_IMAGE_FAILED);
+    } catch (error) {
+      this.notificationService.error(
+        error instanceof OfflineError
+          ? this.strings.UPLOAD_IMAGE_OFFLINE
+          : this.strings.UPLOAD_IMAGE_FAILED,
+      );
+      console.error('Error uploading baby image:', error);
     }
   }
 

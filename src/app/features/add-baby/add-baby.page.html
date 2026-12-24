@@ -59,21 +59,14 @@
                 <mat-icon>child_care</mat-icon>
               </span>
             }
-            <input
-              #fileInput
-              type="file"
-              accept="image/*"
-              hidden
-              (change)="onImageSelected($event)"
-            />
-            <button
-              mat-stroked-button
-              type="button"
-              (click)="fileInput.click()"
-            >
-              <mat-icon>add_a_photo</mat-icon>
-              {{ imagePreview() ? strings.REPLACE_IMAGE : strings.CHOOSE_IMAGE }}
-            </button>
+            <app-photo-picker
+              icon="add_a_photo"
+              [label]="
+                imagePreview() ? strings.REPLACE_IMAGE : strings.CHOOSE_IMAGE
+              "
+              [disabled]="isSubmitting()"
+              (picked)="onPhotoPicked($event)"
+            ></app-photo-picker>
           </div>
         </div>
       } @else {
@@ -85,10 +78,19 @@
       }
 
       <div class="button-row">
-        <button mat-flat-button type="submit" [disabled]="!authForm.valid">
+        <button
+          mat-flat-button
+          type="submit"
+          [disabled]="!authForm.valid || isPreparingPhoto() || isSubmitting()"
+        >
           {{ strings.ADD_BABY }}
         </button>
-        <button mat-button type="button" (click)="onSwitchMode()">
+        <button
+          mat-button
+          type="button"
+          [disabled]="isSubmitting()"
+          (click)="onSwitchMode()"
+        >
           {{
             isNewBabyMode()
               ? strings.ADD_TO_EXISTING_BABY

@@ -1,0 +1,59 @@
+<input
+  #fileInput
+  type="file"
+  accept="image/*"
+  hidden
+  (change)="onFileSelected($event)"
+/>
+<input
+  #cameraInput
+  type="file"
+  accept="image/*"
+  capture="environment"
+  hidden
+  (change)="onFileSelected($event)"
+/>
+
+@if (hasCamera()) {
+  <button
+    mat-stroked-button
+    type="button"
+    [matMenuTriggerFor]="menu"
+    [disabled]="isDisabled()"
+  >
+    <mat-icon>
+      @if (isPreparing()) {
+        <mat-spinner diameter="18"></mat-spinner>
+      } @else {
+        {{ icon() }}
+      }
+    </mat-icon>
+    {{ buttonLabel() }}
+  </button>
+  <mat-menu #menu="matMenu">
+    <button mat-menu-item type="button" (click)="openCamera()">
+      <mat-icon>photo_camera</mat-icon>
+      <span>{{ strings.TAKE_PHOTO }}</span>
+    </button>
+    <button mat-menu-item type="button" (click)="openFilePicker()">
+      <mat-icon>photo_library</mat-icon>
+      <span>{{ strings.CHOOSE_FROM_DEVICE }}</span>
+    </button>
+  </mat-menu>
+} @else {
+  <button
+    mat-stroked-button
+    type="button"
+    [disabled]="isDisabled()"
+    (click)="openFilePicker()"
+  >
+    <mat-icon>
+      @if (isPreparing()) {
+        <mat-spinner diameter="18"></mat-spinner>
+      } @else {
+        {{ icon() }}
+      }
+    </mat-icon>
+    {{ buttonLabel() }}
+  </button>
+}

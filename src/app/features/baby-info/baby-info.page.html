@@ -85,17 +85,12 @@
         <div class="detail-text">
           <span class="detail-label">{{ strings.BABY_IMAGE }}</span>
         </div>
-        <input
-          #fileInput
-          type="file"
-          accept="image/*"
-          hidden
-          (change)="onImageSelected($event)"
-        />
-        <button mat-stroked-button type="button" (click)="fileInput.click()">
-          <mat-icon>photo_camera</mat-icon>
-          {{ strings.CHANGE_IMAGE }}
-        </button>
+        <app-photo-picker
+          [label]="strings.CHANGE_IMAGE"
+          [disabled]="isLoading()"
+          [requiresConnection]="true"
+          (picked)="onPhotoPicked($event)"
+        ></app-photo-picker>
       </div>
     </mat-card>
 

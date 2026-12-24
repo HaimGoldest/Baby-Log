@@ -1,0 +1,81 @@
+<h2 mat-dialog-title>{{ strings.TITLE }}</h2>
+<hr />
+
+<mat-dialog-content>
+  @if (errorMessage(); as message) {
+    <app-alert-message
+      role="alert"
+      type="error"
+      [message]="message"
+    ></app-alert-message>
+  } @else {
+    <div class="viewfinder">
+      @if (photoUrl(); as url) {
+        <img class="picture" [src]="url" [alt]="strings.PHOTO" />
+      } @else {
+        <video
+          #video
+          class="picture"
+          autoplay
+          playsinline
+          [muted]="true"
+          [srcObject]="stream()"
+          [attr.aria-label]="strings.VIEWFINDER"
+          (loadeddata)="onCameraReady()"
+        ></video>
+        @if (state() === "starting") {
+          <mat-spinner
+            diameter="40"
+            [attr.aria-label]="strings.STARTING"
+          ></mat-spinner>
+        }
+      }
+    </div>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  @if (canSwitchCamera()) {
+    <button
+      mat-icon-button
+      type="button"
+      class="switch-camera"
+      [attr.aria-label]="strings.SWITCH_CAMERA"
+      (click)="switchCamera()"
+    >
+      <mat-icon>cameraswitch</mat-icon>
+    </button>
+  }
+
+  <button mat-button type="button" (click)="dialogRef.close()">
+    {{ strings.CANCEL }}
+  </button>
+
+  @if (errorMessage()) {
+    <button
+      #primaryAction
+      mat-flat-button
+      type="button"
+      (click)="dialogRef.close('browse')"
+    >
+      {{ strings.CHOOSE_FROM_DEVICE }}
+    </button>
+  } @else if (photoUrl()) {
+    <button mat-button type="button" (click)="retake()">
+      {{ strings.RETAKE }}
+    </button>
+    <button #primaryAction mat-flat-button type="button" (click)="usePhoto()">
+      {{ strings.USE_PHOTO }}
+    </button>
+  } @else {
+    <button
+      #primaryAction
+      mat-flat-button
+      type="button"
+      [disabled]="state() !== 'live'"
+      (click)="capture()"
+    >
+      {{ strings.CAPTURE }}
+    </button>
+  }
+</mat-dialog-actions>
