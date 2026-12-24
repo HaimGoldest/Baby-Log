@@ -69,6 +69,13 @@ export class AddBabyPage {
   );
 
   /**
+   * Whether a submission is under way. Each one creates a baby, so a second
+   * click must not start another. Kept here rather than read from
+   * `AppService.isLoading`, which the session store also switches off.
+   */
+  public readonly isSubmitting = signal(false);
+
+  /**
    * A signal, not a plain field: it is set from a rejected promise, long after
    * the submit event that marked this OnPush view dirty. A plain field written
    * there is never picked up, so the message only surfaced on the next
@@ -109,8 +116,11 @@ export class AddBabyPage {
   }
 
   public async onSubmit(form: NgForm): Promise<void> {
+    // Checked here too: a second click can come before the button is disabled.
+    if (this.isSubmitting()) return;
     if (!form.valid || this.isPreparingPhoto()) return;
 
+    this.isSubmitting.set(true);
     this.clearErrorMessage();
     this.appService.isLoading.set(true);
 
@@ -130,6 +140,7 @@ export class AddBabyPage {
       this.showErrorMessage(this.strings.ADD_BABY_FAILED);
     } finally {
       this.appService.isLoading.set(false);
+      this.isSubmitting.set(false);
     }
   }
 

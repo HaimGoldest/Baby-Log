@@ -80,7 +80,7 @@
         <button
           mat-flat-button
           type="submit"
-          [disabled]="!authForm.valid || isPreparingPhoto()"
+          [disabled]="!authForm.valid || isPreparingPhoto() || isSubmitting()"
         >
           {{ strings.ADD_BABY }}
         </button>
