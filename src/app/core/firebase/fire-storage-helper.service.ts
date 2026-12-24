@@ -31,7 +31,7 @@ export class FireStorageHelperService {
       }
 
       const r = ref(this.storage, path);
-      await uploadBytes(r, file, { contentType: file.type });
+      await uploadBytes(r, file);
       console.log('File uploaded successfully:', path);
       return await getDownloadURL(r);
     });

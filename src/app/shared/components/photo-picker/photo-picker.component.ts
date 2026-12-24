@@ -15,6 +15,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { fromEvent, Observable, of, startWith, switchMap } from 'rxjs';
 import { NotificationService } from '../../../core/services/notification.service';
 import NotificationStrings from '../../strings/notification.strings';
@@ -24,8 +25,8 @@ import PhotoPickerStrings from './photo-picker.strings';
 
 /**
  * A button for choosing one photo, which it emits ready to upload (see
- * `preparePhoto`). A file that is not an image is reported here and never
- * emitted.
+ * `preparePhoto`). While it prepares the photo, the button is disabled and
+ * says so. A file that is not an image is reported here and never emitted.
  *
  * With a camera on the device the button opens a menu: take a photo, or choose
  * one from the device. Without one, or when that is uncertain, it goes straight
@@ -36,9 +37,15 @@ import PhotoPickerStrings from './photo-picker.strings';
   selector: 'app-photo-picker',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, MatIconModule, MatMenuModule],
+  imports: [
+    MatButtonModule,
+    MatIconModule,
+    MatMenuModule,
+    MatProgressSpinnerModule,
+  ],
   templateUrl: './photo-picker.component.html',
   styleUrl: './photo-picker.component.scss',
+  host: { '[class.preparing]': 'isPreparing()' },
 })
 export class PhotoPickerComponent {
   public readonly label = input.required<string>();
@@ -71,9 +78,18 @@ export class PhotoPickerComponent {
     initialValue: false,
   });
 
-  private readonly isPreparing = signal(false);
+  private readonly _isPreparing = signal(false);
+  /**
+   * Whether a chosen photo is still on its way to `picked`. A form that holds
+   * the picker reads this to wait for the photo before it submits.
+   */
+  public readonly isPreparing = this._isPreparing.asReadonly();
+
   public readonly isDisabled = computed(
     () => this.disabled() || this.isPreparing(),
+  );
+  public readonly buttonLabel = computed(() =>
+    this.isPreparing() ? this.strings.PREPARING : this.label(),
   );
 
   public openFilePicker(): void {
@@ -98,7 +114,7 @@ export class PhotoPickerComponent {
     input.value = '';
     if (!file) return;
 
-    this.isPreparing.set(true);
+    this._isPreparing.set(true);
     try {
       const photo = await preparePhoto(file);
       // An output must not emit once its component is gone.
@@ -107,7 +123,7 @@ export class PhotoPickerComponent {
       console.warn('The chosen file could not be read as an image:', error);
       this.notificationService.error(this.strings.INVALID_FILE);
     } finally {
-      this.isPreparing.set(false);
+      this._isPreparing.set(false);
     }
   }
 
@@ -142,8 +158,10 @@ export class PhotoPickerComponent {
     // itself, which would leave the camera running over another page.
     const stopWatching = this.destroyRef.onDestroy(() => dialogRef.close());
 
+    // Before, not after, it has closed: the page can be clicked again while the
+    // dialog fades out, and a form must not be submitted without the photo.
     dialogRef
-      .afterClosed()
+      .beforeClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
         stopWatching();

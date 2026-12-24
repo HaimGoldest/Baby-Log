@@ -21,8 +21,14 @@
     [matMenuTriggerFor]="menu"
     [disabled]="isDisabled()"
   >
-    <mat-icon>{{ icon() }}</mat-icon>
-    {{ label() }}
+    <mat-icon>
+      @if (isPreparing()) {
+        <mat-spinner diameter="18"></mat-spinner>
+      } @else {
+        {{ icon() }}
+      }
+    </mat-icon>
+    {{ buttonLabel() }}
   </button>
   <mat-menu #menu="matMenu">
     <button mat-menu-item type="button" (click)="openCamera()">
@@ -41,7 +47,13 @@
     [disabled]="isDisabled()"
     (click)="openFilePicker()"
   >
-    <mat-icon>{{ icon() }}</mat-icon>
-    {{ label() }}
+    <mat-icon>
+      @if (isPreparing()) {
+        <mat-spinner diameter="18"></mat-spinner>
+      } @else {
+        {{ icon() }}
+      }
+    </mat-icon>
+    {{ buttonLabel() }}
   </button>
 }

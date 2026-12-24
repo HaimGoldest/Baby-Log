@@ -1,5 +1,17 @@
+@use '@angular/material' as mat;
+
 // The size of its button, wherever a page puts it.
 :host {
   display: inline-flex;
   flex: none;
+}
+
+// The button is disabled meanwhile, but its label is a message to read, and
+// Material's disabled colour is too faint for that.
+:host(.preparing) {
+  @include mat.button-overrides(
+    (
+      outlined-disabled-label-text-color: var(--app-text-secondary),
+    )
+  );
 }

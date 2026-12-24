@@ -1,8 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -16,7 +18,9 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 
+import { OfflineError } from '../../core/firebase/fire-store-helper.service';
 import { AppService } from '../../core/services/app.service';
+import { NotificationService } from '../../core/services/notification.service';
 import { BabiesStore } from '../../core/stores/babies/babies.store';
 import { SessionStore } from '../../core/stores/session/session.store';
 import { AppRoute } from '../../enums/app-route.enum';
@@ -48,8 +52,21 @@ export class AddBabyPage {
   private sessionStore = inject(SessionStore);
   private babiesStore = inject(BabiesStore);
   private router = inject(Router);
+  private notificationService = inject(NotificationService);
+
+  private readonly photoPicker = viewChild(PhotoPickerComponent);
 
   public readonly isNewBabyMode = signal(true);
+
+  /**
+   * Submitting has to wait for a chosen photo, which would otherwise be left
+   * out, or an earlier one uploaded in its place. Read from the picker instead
+   * of from an output: switching modes removes the picker, and it could then
+   * no longer report that it is done.
+   */
+  public readonly isPreparingPhoto = computed(
+    () => this.photoPicker()?.isPreparing() ?? false,
+  );
 
   /**
    * A signal, not a plain field: it is set from a rejected promise, long after
@@ -73,8 +90,9 @@ export class AddBabyPage {
   }
 
   /**
-   * Only previewed here: it is uploaded on submit, once the baby exists. No
-   * loading state, since a photo this small reads in milliseconds.
+   * Only previewed here: it is uploaded on submit, once the baby exists. The
+   * preview has no loading state, since the picker already made the photo small
+   * and it reads in milliseconds.
    */
   public onPhotoPicked(photo: File): void {
     this.selectedImage = photo;
@@ -91,7 +109,7 @@ export class AddBabyPage {
   }
 
   public async onSubmit(form: NgForm): Promise<void> {
-    if (!form.valid) return;
+    if (!form.valid || this.isPreparingPhoto()) return;
 
     this.clearErrorMessage();
     this.appService.isLoading.set(true);
@@ -151,12 +169,21 @@ export class AddBabyPage {
     }
   }
 
+  /**
+   * A failure here is a notification, not an inline message: the baby is saved
+   * by now, so the page is left either way and its own message with it.
+   */
   private async uploadBabyImage(): Promise<void> {
     const baby = this.babiesStore.baby();
     try {
       await this.babiesStore.uploadImage(baby.uid, this.selectedImage);
-    } catch {
-      this.showErrorMessage(this.strings.UPLOAD_IMAGE_FAILED);
+    } catch (error) {
+      this.notificationService.error(
+        error instanceof OfflineError
+          ? this.strings.UPLOAD_IMAGE_OFFLINE
+          : this.strings.UPLOAD_IMAGE_FAILED,
+      );
+      console.error('Error uploading baby image:', error);
     }
   }
 
