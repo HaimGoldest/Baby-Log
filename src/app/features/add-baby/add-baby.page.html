@@ -64,6 +64,7 @@
               [label]="
                 imagePreview() ? strings.REPLACE_IMAGE : strings.CHOOSE_IMAGE
               "
+              [disabled]="isSubmitting()"
               (picked)="onPhotoPicked($event)"
             ></app-photo-picker>
           </div>
