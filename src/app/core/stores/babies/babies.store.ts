@@ -1,7 +1,8 @@
-import { inject } from '@angular/core';
+import { computed, inject } from '@angular/core';
 import {
   patchState,
   signalStore,
+  withComputed,
   withMethods,
   withProps,
   withState,
@@ -21,6 +22,13 @@ export const BabiesStore = signalStore(
   withProps(() => ({
     _babiesService: inject(BabiesService),
     _firestoreHelper: inject(FireStoreHelperService),
+  })),
+  withComputed(({ baby }) => ({
+    /**
+     * Whether other users are linked to the baby too. It decides what
+     * `deleteBaby` does, so the UI words its button and question by it.
+     */
+    isShared: computed(() => (baby()?.usersUids?.length ?? 0) > 1),
   })),
   withMethods((store) => {
     // Counts the changes of selection: each method that sets or clears the
@@ -58,6 +66,16 @@ export const BabiesStore = signalStore(
       if (current?.uid === babyUid) {
         patchState(store, { baby: { ...current, ...changes } });
       }
+    };
+
+    // Not awaited: the baby is already gone, and Storage retries for up to two
+    // minutes when the connection drops. A missing photo is not an error.
+    const deleteImage = (babyUid: string): void => {
+      store._babiesService
+        .deleteImage(babyUid)
+        .catch((err: unknown) =>
+          console.error('Error deleting baby image from storage:', err),
+        );
     };
 
     return {
@@ -155,33 +173,38 @@ export const BabiesStore = signalStore(
       /**
        * Deletes the baby record and its image only when no other user is
        * attached to it; otherwise just detaches the current user.
+       *
+       * It happens now or not at all: rejects with `OfflineError` when there
+       * is no network, and a failure leaves the baby selected and live.
+       * @param babyUid The baby the user confirmed. Rejects when it is not the
+       *   selected one, so another baby is never deleted in its place.
+       * @param userUid The signed-in user.
        */
-      async deleteBaby(userUid: string): Promise<void> {
-        const baby = store.baby();
-        if (!baby) return;
+      async deleteBaby(babyUid: string, userUid: string): Promise<void> {
+        if (store.baby()?.uid !== babyUid) {
+          throw new Error(`Baby ${babyUid} is not selected, cannot delete it.`);
+        }
 
-        selection++;
+        const isShared = store.isShared();
+        const request = ++selection;
+        // Detached before the write, whose snapshot can arrive before it
+        // resolves and would show the baby without its user.
         watchBaby(null);
 
         try {
-          if (baby.usersUids.length > 1) {
-            // Removed with arrayRemove rather than by writing back a filtered
-            // copy, which would revert users who joined or left meanwhile.
-            await store._babiesService.removeUser(baby.uid, userUid);
+          if (isShared) {
+            await store._babiesService.removeUser(babyUid, userUid);
           } else {
-            await store._babiesService.delete(baby.uid);
-            try {
-              await store._babiesService.deleteImage(baby.uid);
-            } catch (err) {
-              console.error('Error deleting baby image from storage:', err);
-            }
+            await store._babiesService.delete(babyUid);
           }
-
-          patchState(store, { baby: null });
         } catch (err) {
           console.error('Error deleting baby:', err);
+          if (request === selection) watchBaby(babyUid);
           throw err;
         }
+
+        if (request === selection) patchState(store, { baby: null });
+        if (!isShared) deleteImage(babyUid);
       },
 
       /**

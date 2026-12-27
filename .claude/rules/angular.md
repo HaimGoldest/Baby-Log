@@ -55,7 +55,8 @@ export default class GrowthTrackingStrings {
 | Need | Use |
 |---|---|
 | A success, error or info message | `NotificationService` (`success`, `error`, `info`; `prompt` for one with an action button), rendered once by `NotificationHostComponent`. Never `MatSnackBar`. |
-| Confirm a destructive action | `ConfirmDialogComponent` through `MatDialog` (lazy-imported, as `milestones-list-item.component.ts` does) |
+| Confirm a destructive action | `ConfirmDialogService.confirm(data, destroyRef)`, which resolves `true` only when the user confirmed. Capture the item before calling it, as `baby-event-card.component.ts` does. Never open or import `ConfirmDialogComponent` directly: a value import pulls the dialog into the initial bundle |
+| Name an item on one line, such as in that dialog's `detail` | `joinDetails` in `src/app/shared/utils/detail-line.ts` |
 | Lock a card while its write is in flight | `BusyOverlayComponent` |
 | An inline status message | `AlertMessageComponent` (`type`, `title`, `message`) |
 | Whole-app loading | `AppService.isLoading` (shows `LoadingSpinnerComponent` in the shell) |

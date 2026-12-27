@@ -51,15 +51,25 @@ export class BabiesService {
   }
 
   /**
-   * Unlinks a user from the baby with `arrayRemove`, so a user joining or
-   * leaving at the same time is not reverted.
+   * Unlinks a user from the baby in a transaction, so a user joining or
+   * leaving at the same time is not reverted, and the change is never queued
+   * while offline.
+   *
+   * Rejects for the baby's last user: with nobody linked to it, nobody could
+   * open the baby or delete it any more.
    */
   public removeUser(babyUid: string, userUid: string): Promise<void> {
-    return this.firestoreHelper.removeFromArray<Baby>(
+    return this.firestoreHelper.mutateArray<Baby, string>(
       this.babiesCollection,
       babyUid,
       this.usersField,
-      userUid,
+      (current) => {
+        const others = current.filter((uid) => uid !== userUid);
+        if (others.length === 0) {
+          throw new Error(`The last user of baby ${babyUid} cannot leave it.`);
+        }
+        return others;
+      },
     );
   }
 
@@ -79,8 +89,9 @@ export class BabiesService {
     };
   }
 
+  /** Needs the server: rejects while offline rather than being queued. */
   public delete(babyUid: string): Promise<void> {
-    return this.firestoreHelper.delete(this.babiesCollection, babyUid);
+    return this.firestoreHelper.deleteOnline(this.babiesCollection, babyUid);
   }
 
   public watch(babyUid: string): Observable<Baby | null> {

@@ -34,6 +34,7 @@ export default class NotificationStrings {
     'שמירת ההעדפות נכשלה. נסו שוב.';
 
   public static readonly DELETE_BABY_FAILED = 'מחיקת התינוק נכשלה. נסו שוב.';
+  public static readonly LEAVE_BABY_FAILED = 'הסרת התינוק נכשלה. נסו שוב.';
 
   public static readonly CLOSE = 'סגירה';
   public static readonly RELOAD = 'רענון';

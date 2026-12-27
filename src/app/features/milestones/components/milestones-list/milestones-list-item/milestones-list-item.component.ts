@@ -13,12 +13,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { BabyMilestone } from '../../../../../models/baby.model';
+import { ConfirmDialogService } from '../../../../../core/services/confirm-dialog.service';
 import { NotificationService } from '../../../../../core/services/notification.service';
 import { OfflineError } from '../../../../../core/firebase/fire-store-helper.service';
 import NotificationStrings from '../../../../../shared/strings/notification.strings';
 import { BusyOverlayComponent } from '../../../../../shared/components/busy-overlay/busy-overlay.component';
 import { SyncPendingIconComponent } from '../../../../../shared/components/sync-pending-icon/sync-pending-icon.component';
-import type { ConfirmDialogData } from '../../../../../shared/components/confirm-dialog/confirm-dialog.component';
 import type {
   MilestoneFormData,
   MilestoneFormResult,
@@ -54,6 +54,7 @@ export class MilestonesListItemComponent {
 
   private milestonesService = inject(MilestonesService);
   private dialog = inject(MatDialog);
+  private confirmDialog = inject(ConfirmDialogService);
   private notificationService = inject(NotificationService);
   private destroyRef = inject(DestroyRef);
 
@@ -114,34 +115,17 @@ export class MilestonesListItemComponent {
     // Captured before anything async, like the edit above.
     const milestone = this.milestone();
 
-    const { ConfirmDialogComponent } = await import(
-      '../../../../../shared/components/confirm-dialog/confirm-dialog.component'
-    );
-
-    const dialogRef = this.dialog.open<
-      InstanceType<typeof ConfirmDialogComponent>,
-      ConfirmDialogData,
-      boolean
-    >(ConfirmDialogComponent, {
-      width: '90vw',
-      maxWidth: '300px',
-      data: {
+    const confirmed = await this.confirmDialog.confirm(
+      {
         title: this.strings.DELETE_TITLE,
         message: this.strings.DELETE_MESSAGE,
         detail: milestone.description,
         confirmLabel: this.strings.DELETE,
         danger: true,
       },
-    });
-
-    dialogRef
-      .afterClosed()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((confirmed) => {
-        if (confirmed === true) {
-          this.deleteMilestone(milestone);
-        }
-      });
+      this.destroyRef,
+    );
+    if (confirmed) await this.deleteMilestone(milestone);
   }
 
   private async updateMilestone(

@@ -1,6 +1,6 @@
 <h2 mat-dialog-title>{{ data.title }}</h2>
 <hr />
-<mat-dialog-content>
+<mat-dialog-content [id]="bodyId">
   <p class="message">{{ data.message }}</p>
   @if (data.detail) {
     <p class="detail"><bdi>{{ data.detail }}</bdi></p>

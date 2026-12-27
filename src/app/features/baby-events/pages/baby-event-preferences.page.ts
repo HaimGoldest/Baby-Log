@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   OnDestroy,
   computed,
   inject,
@@ -15,6 +16,7 @@ import { PushNotificationsPanelComponent } from '../components/push-notification
 import { AppRoute } from '../../../enums/app-route.enum';
 import BabyEventsPreferencesStrings from './baby-event-preferences.strings';
 import { SessionStore } from '../../../core/stores/session/session.store';
+import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
 import { NotificationService } from '../../../core/services/notification.service';
 import { ThemeService } from '../../../core/services/theme.service';
 import { APP_THEMES, AppThemeId } from '../../../core/theme/app-themes';
@@ -74,7 +76,9 @@ function serializeDraft(
 export class BabyEventsPreferencesPage implements OnDestroy {
   private sessionStore = inject(SessionStore);
   private router = inject(Router);
+  private confirmDialog = inject(ConfirmDialogService);
   private notificationService = inject(NotificationService);
+  private destroyRef = inject(DestroyRef);
   private themeService = inject(ThemeService);
 
   /** Purely local and monotonic: only ever used as an `@for` key. */
@@ -173,8 +177,21 @@ export class BabyEventsPreferencesPage implements OnDestroy {
     this.swap(index, index + 1);
   }
 
-  public removeFavorite(index: number): void {
-    this.draft.update((items) => items.filter((_, i) => i !== index));
+  /**
+   * Removes a category from the draft. It asks first only when the category
+   * has notes: they go with it, and adding it back does not restore them.
+   */
+  public async removeFavorite(index: number): Promise<void> {
+    const favorite = this.draft()[index];
+    if (!favorite) return;
+
+    const { category, comments } = favorite;
+    const hasNotes = comments.some((comment) => !!comment.text.trim());
+    if (hasNotes && !(await this.confirmRemoval(category))) return;
+
+    this.draft.update((items) =>
+      items.filter((item) => item.category.id !== category.id),
+    );
   }
 
   public addFavorite(category: BabyEventCategory): void {
@@ -287,6 +304,19 @@ export class BabyEventsPreferencesPage implements OnDestroy {
     this.draft.set(draft);
     this.colorDraft.set(colors);
     this.baseline.set(serializeDraft(theme, draft, colors));
+  }
+
+  private confirmRemoval(category: BabyEventCategory): Promise<boolean> {
+    return this.confirmDialog.confirm(
+      {
+        title: this.strings.REMOVE_TITLE,
+        message: this.strings.REMOVE_MESSAGE,
+        detail: category.value,
+        confirmLabel: this.strings.REMOVE,
+        danger: true,
+      },
+      this.destroyRef,
+    );
   }
 
   private swap(from: number, to: number): void {

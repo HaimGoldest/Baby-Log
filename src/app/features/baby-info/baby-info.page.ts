@@ -2,8 +2,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
@@ -13,12 +15,13 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { BabiesStore } from '../../core/stores/babies/babies.store';
 import { SessionStore } from '../../core/stores/session/session.store';
-import { AppRoute } from '../../enums/app-route.enum';
+import { AppRoute, HOME_ROUTE } from '../../enums/app-route.enum';
 import { Gender } from '../../enums/gender.enum';
-import { BabyMeasurement } from '../../models/baby.model';
+import { Baby, BabyMeasurement } from '../../models/baby.model';
 import { AppService } from '../../core/services/app.service';
 import { OfflineError } from '../../core/firebase/fire-store-helper.service';
 import BabyInfoStrings from './baby-info.strings';
+import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { NotificationService } from '../../core/services/notification.service';
 import NotificationStrings from '../../shared/strings/notification.strings';
 import { PhotoPickerComponent } from '../../shared/components/photo-picker/photo-picker.component';
@@ -58,7 +61,11 @@ export class BabyInfoPage {
   private membersService = inject(BabyMembersService);
   private router = inject(Router);
   private clipboard = inject(Clipboard);
+  private confirmDialog = inject(ConfirmDialogService);
   private notificationService = inject(NotificationService);
+  private destroyRef = inject(DestroyRef);
+
+  private readonly photoPicker = viewChild(PhotoPickerComponent);
 
   /** The last image URL that failed to load; the avatar then shows an icon. */
   private readonly brokenImageUrl = signal<string | null>(null);
@@ -70,8 +77,37 @@ export class BabyInfoPage {
 
   public baby = this.babiesStore.baby;
 
-  /** While the shell shows its spinner, such as during a photo upload. */
-  public readonly isLoading = this.appService.isLoading.asReadonly();
+  /**
+   * Whether the baby is being deleted or left. Kept here rather than read from
+   * `AppService.isLoading`, which the session store also switches off.
+   */
+  private readonly isDeleting = signal(false);
+
+  /**
+   * Locks everything on the page that changes the baby while one such change,
+   * a photo upload or the delete, is under way.
+   */
+  public readonly isBusy = computed(
+    () => this.appService.isLoading() || this.isDeleting(),
+  );
+
+  /**
+   * Also waits for a chosen photo that is still being prepared: its upload
+   * would otherwise start in the middle of the delete.
+   */
+  public readonly isDeleteDisabled = computed(
+    () => this.isBusy() || (this.photoPicker()?.isPreparing() ?? false),
+  );
+
+  /**
+   * "Remove" while other users share the baby, since only this user's access
+   * ends then, and "delete" for its last user.
+   */
+  public readonly deleteLabel = computed(() =>
+    this.babiesStore.isShared()
+      ? this.strings.LEAVE_BABY
+      : this.strings.DELETE_BABY,
+  );
 
   public readonly imageUrl = computed(() => {
     const url = this.baby()?.imageUrl;
@@ -140,7 +176,7 @@ export class BabyInfoPage {
 
   public async onPhotoPicked(photo: File): Promise<void> {
     const babyUid = this.baby()?.uid;
-    if (!babyUid) return;
+    if (!babyUid || this.isBusy()) return;
 
     this.appService.isLoading.set(true);
     try {
@@ -158,12 +194,32 @@ export class BabyInfoPage {
     }
   }
 
+  /**
+   * Asks, then deletes the baby, or only leaves it while other users share it.
+   */
   public async deleteBaby(): Promise<void> {
+    const baby = this.baby();
+    if (!baby || this.isDeleteDisabled()) return;
+
+    const isShared = this.babiesStore.isShared();
+    if (!(await this.confirmDeletion(baby, isShared))) return;
+
+    // Another baby was opened, or a change started, while the dialog was up.
+    if (this.baby()?.uid !== baby.uid || this.isDeleteDisabled()) return;
+
+    // Another user joined or left while the dialog was up, so going on would
+    // do something other than what was confirmed. Ask again.
+    if (this.babiesStore.isShared() !== isShared) return this.deleteBaby();
+
+    this.isDeleting.set(true);
+    this.appService.isLoading.set(true);
     try {
-      await this.sessionStore.removeBaby(this.baby());
-      this.navigateAfterBabyDeletion();
-    } catch {
-      this.notificationService.error(NotificationStrings.DELETE_BABY_FAILED);
+      if (await this.removeBaby(baby, isShared)) {
+        await this.navigateAfterBabyDeletion();
+      }
+    } finally {
+      this.appService.isLoading.set(false);
+      this.isDeleting.set(false);
     }
   }
 
@@ -172,8 +228,49 @@ export class BabyInfoPage {
     this.notificationService.success(this.strings.UID_COPIED);
   }
 
-  private navigateAfterBabyDeletion(): void {
-    this.router.navigate(['/', AppRoute.AddBaby]);
+  private confirmDeletion(baby: Baby, isShared: boolean): Promise<boolean> {
+    const texts = isShared
+      ? {
+          title: this.strings.LEAVE_TITLE,
+          message: this.strings.LEAVE_MESSAGE,
+          confirmLabel: this.strings.LEAVE_CONFIRM,
+        }
+      : {
+          title: this.strings.DELETE_BABY,
+          message: this.strings.DELETE_MESSAGE,
+          confirmLabel: this.strings.DELETE_CONFIRM,
+        };
+
+    return this.confirmDialog.confirm(
+      { ...texts, detail: baby.name, danger: true },
+      this.destroyRef,
+    );
+  }
+
+  /** Returns whether the baby was removed; a failure is reported here. */
+  private async removeBaby(baby: Baby, isShared: boolean): Promise<boolean> {
+    try {
+      await this.sessionStore.removeBaby(baby);
+      return true;
+    } catch (error) {
+      const failure = isShared
+        ? NotificationStrings.LEAVE_BABY_FAILED
+        : NotificationStrings.DELETE_BABY_FAILED;
+      this.notificationService.error(
+        error instanceof OfflineError
+          ? NotificationStrings.CONNECTION_REQUIRED
+          : failure,
+      );
+      return false;
+    }
+  }
+
+  /** The store has already selected another of the user's babies, if any. */
+  private navigateAfterBabyDeletion(): Promise<boolean> {
+    return this.router.navigate([
+      '/',
+      this.baby() ? HOME_ROUTE : AppRoute.AddBaby,
+    ]);
   }
 }
 

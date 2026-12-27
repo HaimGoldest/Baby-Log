@@ -5,6 +5,7 @@ import {
   DestroyRef,
   inject,
   input,
+  LOCALE_ID,
   output,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -14,12 +15,14 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
-import { CommonModule } from '@angular/common';
+import { CommonModule, formatDate } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
 import { SessionStore } from '../../../../core/stores/session/session.store';
+import { ConfirmDialogService } from '../../../../core/services/confirm-dialog.service';
 import { NotificationService } from '../../../../core/services/notification.service';
 import { OfflineError } from '../../../../core/firebase/fire-store-helper.service';
 import NotificationStrings from '../../../../shared/strings/notification.strings';
+import { joinDetails } from '../../../../shared/utils/detail-line';
 import { BusyOverlayComponent } from '../../../../shared/components/busy-overlay/busy-overlay.component';
 import { SyncPendingIconComponent } from '../../../../shared/components/sync-pending-icon/sync-pending-icon.component';
 import { CategoryIconComponent } from '../../../../shared/components/category-icon/category-icon.component';
@@ -65,8 +68,10 @@ export class BabyEventCardComponent {
   private babyEventsService = inject(BabyEventsService);
   private sessionStore = inject(SessionStore);
   private dialog = inject(MatDialog);
+  private confirmDialog = inject(ConfirmDialogService);
   private notificationService = inject(NotificationService);
   private destroyRef = inject(DestroyRef);
+  private locale = inject(LOCALE_ID);
 
   public strings = BabyEventCardStrings;
 
@@ -165,9 +170,35 @@ export class BabyEventCardComponent {
   public async onDelete(): Promise<void> {
     if (this.pendingKind()) return;
 
-    // todo : add confirmation dialog
+    // Captured before the dialog opens, like the edit above: by the time it
+    // closes, this component may show another event.
+    const babyEvent = this.event();
+
+    const confirmed = await this.confirmDialog.confirm(
+      {
+        title: this.strings.DELETE_TITLE,
+        message: this.strings.DELETE_MESSAGE,
+        detail: this.describe(babyEvent),
+        confirmLabel: this.strings.DELETE,
+        danger: true,
+      },
+      this.destroyRef,
+    );
+    if (confirmed) await this.deleteEvent(babyEvent);
+  }
+
+  /** Names an event in the delete dialog, in the same terms as its card. */
+  private describe({ category, time }: BabyEvent): string {
+    return joinDetails([
+      category?.value,
+      formatDate(time, 'HH:mm', this.locale),
+      formatDate(time, 'dd/MM/yy', this.locale),
+    ]);
+  }
+
+  private async deleteEvent(babyEvent: BabyEvent): Promise<void> {
     try {
-      await this.babyEventsService.deleteEvent(this.event());
+      await this.babyEventsService.deleteEvent(babyEvent);
     } catch (error) {
       this.notificationService.error(
         error instanceof OfflineError

@@ -19,6 +19,12 @@ export default class BabyEventsPreferencesStrings {
   public static readonly ALL_ADDED_MESSAGE =
     'כל הקטגוריות הקיימות כבר נמצאות ברשימת המועדפים שלכם.';
 
+  // Asked before removing a category that has notes.
+  public static readonly REMOVE_TITLE = 'הסרה מהמועדפים';
+  public static readonly REMOVE_MESSAGE =
+    'יחד עם הקטגוריה יוסרו גם ההערות השמורות שלה.';
+  public static readonly REMOVE = 'הסרה';
+
   public static readonly SAVE = 'שמור שינויים';
   public static readonly CANCEL = 'השאר מצב קיים';
 }
