@@ -26,6 +26,19 @@ export class UserService {
     return this.firestoreHelper.update<User>(this.usersCollection, uid, changes);
   }
 
+  /**
+   * Drops a baby from the user's list with `arrayRemove`, so a baby added on
+   * another device at the same time is kept, even if this is sent only later.
+   */
+  public removeBaby(uid: string, babyUid: string): Promise<void> {
+    return this.firestoreHelper.removeFromArray<User>(
+      this.usersCollection,
+      uid,
+      'babiesUids',
+      babyUid,
+    );
+  }
+
   public watch(uid: string): Observable<User | null> {
     return this.firestoreHelper.watch<User>(this.usersCollection, uid);
   }

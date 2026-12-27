@@ -14,7 +14,18 @@ export default class BabyInfoStrings {
   public static readonly IMAGE_UPDATED = 'התמונה עודכנה';
   public static readonly IMAGE_UPDATE_FAILED = 'עדכון התמונה נכשל. נסו שוב.';
 
+  // For the baby's last user: the button, and the dialog it opens.
   public static readonly DELETE_BABY = 'מחיקת תינוק';
+  public static readonly DELETE_MESSAGE =
+    'כל האירועים, המדידות, אבני הדרך והתמונה יימחקו לצמיתות. לא ניתן לבטל פעולה זו.';
+  public static readonly DELETE_CONFIRM = 'מחיקה לצמיתות';
+
+  // The same while other users share the baby: only this user's access ends.
+  public static readonly LEAVE_BABY = 'הסרת תינוק';
+  public static readonly LEAVE_TITLE = 'הסרת תינוק מהחשבון';
+  public static readonly LEAVE_MESSAGE =
+    'הגישה שלכם תוסר, והמידע יישאר זמין לשאר המשתמשים. כדי להצטרף שוב תצטרכו את קוד התינוק.';
+  public static readonly LEAVE_CONFIRM = 'הסרה';
 
   // Users linked to the baby (see BabyMembersService).
   public static readonly MEMBERS_TITLE = 'משתמשים עם גישה';

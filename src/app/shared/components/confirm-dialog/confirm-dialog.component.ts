@@ -6,7 +6,10 @@ import ConfirmDialogStrings from './confirm-dialog.strings';
 export interface ConfirmDialogData {
   title: string;
   message: string;
-  /** User-entered text quoted under the message, such as what is being deleted. */
+  /**
+   * What the action applies to, such as the item being deleted, quoted under
+   * the message. May be user-entered text.
+   */
   detail?: string;
   confirmLabel: string;
   /** Colours the confirm button as destructive. */
@@ -14,9 +17,11 @@ export interface ConfirmDialogData {
 }
 
 /**
- * Asks the user to confirm an action. Closes with `true` only when confirmed;
- * Cancel closes with `false`, and Esc or a backdrop click with `undefined`, so
- * callers should act on `result === true`.
+ * Asks the user to confirm an action. Open it through `ConfirmDialogService`,
+ * which loads it on first use and reads its result safely.
+ *
+ * Closes with `true` only when confirmed; Cancel closes with `false`, and Esc
+ * or a backdrop click with `undefined`.
  *
  * Cancel comes first, so the dialog's default first-tabbable focus lands on
  * the safe choice.
@@ -30,6 +35,13 @@ export interface ConfirmDialogData {
   styleUrl: './confirm-dialog.component.scss',
 })
 export class ConfirmDialogComponent {
+  /**
+   * The id of the message and detail, for the dialog's `ariaDescribedBy`:
+   * focus starts on Cancel, so a screen reader would otherwise not read them.
+   */
+  public static readonly BODY_ID = 'app-confirm-dialog-body';
+
+  public readonly bodyId = ConfirmDialogComponent.BODY_ID;
   public readonly data = inject<ConfirmDialogData>(MAT_DIALOG_DATA);
   public readonly strings = ConfirmDialogStrings;
 }

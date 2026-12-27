@@ -79,10 +79,12 @@ export class BabyEventsService {
    *
    * The event stays `saving` until it is gone from the list. Stamped with
    * the signed-in user's uid as the one who deleted it.
+   * @param babyUid The baby the event belongs to. Passed in rather than read
+   *   from the selected baby, which can change while the user is being asked.
+   * @param event The event to delete.
    */
-  public async deleteEvent(event: BabyEvent): Promise<void> {
+  public async deleteEvent(babyUid: string, event: BabyEvent): Promise<void> {
     try {
-      const babyUid = this.requireBabyUid();
       const userUid = this.requireUserUid();
 
       await this.pending.track(

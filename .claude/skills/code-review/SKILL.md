@@ -58,8 +58,9 @@ Judge only what the change adds or alters. Problems in untouched lines are out o
 
 - Every function and method parameter has an explicit type. With `strict` off, an untyped parameter silently becomes `any`, and ESLint doesn't flag it: it checks return types and explicit `any` only.
 - Functions stay small and single-purpose. When one grows, extract private helpers, as `SessionStore` does with `handleSignedIn` and `handleSignedOut`.
+- A new action that deletes stored data asks first through `ConfirmDialogService.confirm()`, and the item it acts on is captured before that call, not read again after it: a recycled feed card can show another item by then. A missing confirmation is a Warning; acting on an item read after the dialog is a Blocker.
 - No manual `subscribe()` without cleanup: prefer `toSignal`, `rxMethod` inside stores, or `takeUntilDestroyed(destroyRef)`. `effect()` is for side effects only and cleans up with `onCleanup`. Look for timers, listeners and observers that outlive their component.
-- Reuse the building blocks in the "Reuse before you build" table in `angular.md`: `NotificationService` (never `MatSnackBar`), `ConfirmDialogComponent` for destructive actions, `BusyOverlayComponent`, `AppService.isLoading`, `SyncPendingIconComponent`, `LongPressDirective`, `calendar-age.ts`. A hand-rolled duplicate is a Warning.
+- Reuse the building blocks in the "Reuse before you build" table in `angular.md`: `NotificationService` (never `MatSnackBar`), `ConfirmDialogService` for destructive actions, `BusyOverlayComponent`, `AppService.isLoading`, `SyncPendingIconComponent`, `LongPressDirective`, `calendar-age.ts`. A hand-rolled duplicate is a Warning.
 - `@for` tracks a stable key (`uid` for domain items), members the template reads are `public readonly`, and a new page follows the "To add a page" steps in `angular.md`.
 
 ### RTL, UI and feature invariants

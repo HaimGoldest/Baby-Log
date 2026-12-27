@@ -361,8 +361,13 @@ export class FireStoreHelperService {
    * @param uid Document ID.
    * @param field Name of the array field on the document.
    * @param mutate Pure function receiving the current array and returning the next one.
+   *   Returning the array it received means there is nothing to change: nothing
+   *   is written then, `stamp` included.
    * @param stamp Other fields to write in the same transaction, such as who
    *   made the change.
+   * @param options With `ignoreMissing`, a document that does not exist counts
+   *   as nothing to change. Otherwise the promise rejects, so that an edit or
+   *   a delete of an item never passes for done.
    * @returns A Promise that resolves once the transaction commits.
    */
   public mutateArray<T, TItem>(
@@ -370,7 +375,8 @@ export class FireStoreHelperService {
     uid: string,
     field: keyof T & string,
     mutate: (current: TItem[]) => TItem[],
-    stamp: { [K in keyof T]?: unknown } = {}
+    stamp: { [K in keyof T]?: unknown } = {},
+    options: { ignoreMissing?: boolean } = {}
   ): Promise<void> {
     this.assertUid(collectionName, uid);
     return runInInjectionContext(this.env, async () => {
@@ -379,17 +385,12 @@ export class FireStoreHelperService {
         `[FireStoreHelperService] transaction on ${collectionName}/${uid}.${field}`
       );
       try {
-        // Only trusted when false: a server that is unreachable while the
-        // browser reports a network still goes through the SDK's retries.
-        if (!navigator.onLine) {
-          throw new OfflineError(
-            `[FireStoreHelperService] offline, cannot run a transaction on ${collectionName}/${uid}.`
-          );
-        }
+        this.assertOnline(collectionName, uid);
 
         await runTransaction(this.firestore, async (transaction) => {
           const snap = await transaction.get(refDoc);
           if (!snap.exists()) {
+            if (options.ignoreMissing) return;
             throw new Error(
               `[FireStoreHelperService] ${collectionName}/${uid} does not exist.`
             );
@@ -398,7 +399,10 @@ export class FireStoreHelperService {
           const current = this.convertTimestamps(
             snap.get(field) ?? []
           ) as TItem[];
-          transaction.update(refDoc, { ...stamp, [field]: mutate(current) });
+          const next = mutate(current);
+          if (next === current) return;
+
+          transaction.update(refDoc, { ...stamp, [field]: next });
         });
         console.log(
           `[FireStoreHelperService] committed ${collectionName}/${uid}.${field}`
@@ -415,6 +419,10 @@ export class FireStoreHelperService {
 
   /**
    * Delete a document by its ID.
+   *
+   * Queued while the server is out of reach, and sent whenever it is back,
+   * even after a reload. For a delete the user has to know the outcome of, use
+   * `deleteOnline`.
    * @param collectionName Firestore collection path.
    * @param uid Document ID.
    * @returns A Promise that resolves once the delete is acknowledged.
@@ -435,6 +443,51 @@ export class FireStoreHelperService {
         throw err;
       }
     });
+  }
+
+  /**
+   * Delete a document inside a transaction, so it happens now or not at all.
+   *
+   * Like `mutateArray`, it is never queued, and rejects with `OfflineError`
+   * straight away when the browser reports no network. A document that is
+   * already gone counts as deleted.
+   * @param collectionName Firestore collection path.
+   * @param uid Document ID.
+   * @returns A Promise that resolves once the transaction commits.
+   */
+  public deleteOnline(collectionName: string, uid: string): Promise<void> {
+    this.assertUid(collectionName, uid);
+    return runInInjectionContext(this.env, async () => {
+      const refDoc = this.getRawDocRef(collectionName, uid);
+      try {
+        this.assertOnline(collectionName, uid);
+
+        await runTransaction(this.firestore, async (transaction) => {
+          const snap = await transaction.get(refDoc);
+          if (snap.exists()) transaction.delete(refDoc);
+        });
+      } catch (err) {
+        console.error(
+          `[FireStoreHelperService] failed to delete ${collectionName}/${uid}`,
+          err
+        );
+        throw err;
+      }
+    });
+  }
+
+  /**
+   * @internal Fail a transaction up front while offline.
+   *
+   * Only trusted when offline: a server that is unreachable while the browser
+   * reports a network still goes through the SDK's retries.
+   */
+  private assertOnline(collectionName: string, uid: string): void {
+    if (!navigator.onLine) {
+      throw new OfflineError(
+        `[FireStoreHelperService] offline, cannot run a transaction on ${collectionName}/${uid}.`
+      );
+    }
   }
 
   /** @internal Fail fast on a missing document ID instead of hitting a cryptic SDK error */

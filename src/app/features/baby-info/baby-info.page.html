@@ -87,7 +87,7 @@
         </div>
         <app-photo-picker
           [label]="strings.CHANGE_IMAGE"
-          [disabled]="isLoading()"
+          [disabled]="isBusy()"
           [requiresConnection]="true"
           (picked)="onPhotoPicked($event)"
         ></app-photo-picker>
@@ -164,10 +164,11 @@
       mat-stroked-button
       type="button"
       class="app-danger-action delete-button"
+      [disabled]="isDeleteDisabled()"
       (click)="deleteBaby()"
     >
       <mat-icon>delete</mat-icon>
-      {{ strings.DELETE_BABY }}
+      {{ deleteLabel() }}
     </button>
   </div>
 }

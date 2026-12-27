@@ -89,6 +89,37 @@ export const SessionStore = signalStore(
         );
     };
 
+    /**
+     * Takes a baby that was just deleted or left off the user's profile. The
+     * write is not awaited: the baby is already gone, so it must go through
+     * however long the connection takes, and the SDK keeps it queued. The
+     * state is patched at once, because the guards read it on the navigation
+     * that follows.
+     */
+    const unlinkBaby = (userUid: string, babyUid: string): void => {
+      store._userService
+        .removeBaby(userUid, babyUid)
+        .catch((err: unknown) =>
+          console.error('Failed to take the baby off the profile:', err),
+        );
+
+      const current = store.user();
+      if (current?.uid === userUid) {
+        const babiesUids = current.babiesUids.filter((uid) => uid !== babyUid);
+        patchState(store, { user: { ...current, babiesUids } });
+      }
+    };
+
+    /** Selects the first of the user's babies that opens, if none is selected. */
+    const openRemainingBaby = async (userUid: string): Promise<void> => {
+      for (const babyUid of store.user()?.babiesUids ?? []) {
+        // Checked every time: the user may sign out, or a link may open
+        // another baby, while one is being read.
+        if (store.user()?.uid !== userUid || store._babiesStore.baby()) return;
+        await store._babiesStore.open(babyUid, userUid);
+      }
+    };
+
     const handleSignedIn = async (
       firebaseUser: FirebaseUser,
     ): Promise<void> => {
@@ -319,7 +350,12 @@ export const SessionStore = signalStore(
       },
 
       /**
-       * Removes a baby from the currently signed-in user.
+       * Removes the selected baby from the currently signed-in user: deletes
+       * it when they are its last user, and otherwise only leaves it. Then
+       * selects another of the user's babies, if they have one.
+       *
+       * Rejects only when the baby was not removed, with `OfflineError` when
+       * there is no network. The caller decides where to navigate.
        * @param baby The baby to be removed.
        * @returns A promise that resolves when the baby is successfully removed.
        */
@@ -330,14 +366,14 @@ export const SessionStore = signalStore(
         }
 
         try {
-          await store._babiesStore.deleteBaby(user.uid);
-          await store._userService.update(user.uid, {
-            babiesUids: user.babiesUids.filter((uid) => uid !== baby.uid),
-          });
+          await store._babiesStore.deleteBaby(baby.uid, user.uid);
         } catch (error) {
           console.error('Failed to delete baby from user:', error);
           throw error;
         }
+
+        unlinkBaby(user.uid, baby.uid);
+        await openRemainingBaby(user.uid);
       },
     };
   }),
