@@ -365,6 +365,9 @@ export class FireStoreHelperService {
    *   is written then, `stamp` included.
    * @param stamp Other fields to write in the same transaction, such as who
    *   made the change.
+   * @param options With `ignoreMissing`, a document that does not exist counts
+   *   as nothing to change. Otherwise the promise rejects, so that an edit or
+   *   a delete of an item never passes for done.
    * @returns A Promise that resolves once the transaction commits.
    */
   public mutateArray<T, TItem>(
@@ -372,7 +375,8 @@ export class FireStoreHelperService {
     uid: string,
     field: keyof T & string,
     mutate: (current: TItem[]) => TItem[],
-    stamp: { [K in keyof T]?: unknown } = {}
+    stamp: { [K in keyof T]?: unknown } = {},
+    options: { ignoreMissing?: boolean } = {}
   ): Promise<void> {
     this.assertUid(collectionName, uid);
     return runInInjectionContext(this.env, async () => {
@@ -386,6 +390,7 @@ export class FireStoreHelperService {
         await runTransaction(this.firestore, async (transaction) => {
           const snap = await transaction.get(refDoc);
           if (!snap.exists()) {
+            if (options.ignoreMissing) return;
             throw new Error(
               `[FireStoreHelperService] ${collectionName}/${uid} does not exist.`
             );

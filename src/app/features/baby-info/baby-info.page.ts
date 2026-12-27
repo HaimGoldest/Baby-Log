@@ -100,11 +100,16 @@ export class BabyInfoPage {
   );
 
   /**
-   * "Remove" while other users share the baby, since only this user's access
-   * ends then, and "delete" for its last user.
+   * Whether removing the baby only ends this user's access, because other
+   * users are linked to it, rather than deleting it for good.
    */
+  private readonly isLeaving = computed(() =>
+    this.babiesStore.hasOtherUsers(this.sessionStore.user()?.uid),
+  );
+
+  /** "Remove" when the user would only leave the baby, "delete" otherwise. */
   public readonly deleteLabel = computed(() =>
-    this.babiesStore.isShared()
+    this.isLeaving()
       ? this.strings.LEAVE_BABY
       : this.strings.DELETE_BABY,
   );
@@ -201,20 +206,20 @@ export class BabyInfoPage {
     const baby = this.baby();
     if (!baby || this.isDeleteDisabled()) return;
 
-    const isShared = this.babiesStore.isShared();
-    if (!(await this.confirmDeletion(baby, isShared))) return;
+    const isLeaving = this.isLeaving();
+    if (!(await this.confirmDeletion(baby, isLeaving))) return;
 
     // Another baby was opened, or a change started, while the dialog was up.
     if (this.baby()?.uid !== baby.uid || this.isDeleteDisabled()) return;
 
     // Another user joined or left while the dialog was up, so going on would
     // do something other than what was confirmed. Ask again.
-    if (this.babiesStore.isShared() !== isShared) return this.deleteBaby();
+    if (this.isLeaving() !== isLeaving) return this.deleteBaby();
 
     this.isDeleting.set(true);
     this.appService.isLoading.set(true);
     try {
-      if (await this.removeBaby(baby, isShared)) {
+      if (await this.removeBaby(baby, isLeaving)) {
         await this.navigateAfterBabyDeletion();
       }
     } finally {
@@ -228,8 +233,8 @@ export class BabyInfoPage {
     this.notificationService.success(this.strings.UID_COPIED);
   }
 
-  private confirmDeletion(baby: Baby, isShared: boolean): Promise<boolean> {
-    const texts = isShared
+  private confirmDeletion(baby: Baby, isLeaving: boolean): Promise<boolean> {
+    const texts = isLeaving
       ? {
           title: this.strings.LEAVE_TITLE,
           message: this.strings.LEAVE_MESSAGE,
@@ -248,12 +253,12 @@ export class BabyInfoPage {
   }
 
   /** Returns whether the baby was removed; a failure is reported here. */
-  private async removeBaby(baby: Baby, isShared: boolean): Promise<boolean> {
+  private async removeBaby(baby: Baby, isLeaving: boolean): Promise<boolean> {
     try {
       await this.sessionStore.removeBaby(baby);
       return true;
     } catch (error) {
-      const failure = isShared
+      const failure = isLeaving
         ? NotificationStrings.LEAVE_BABY_FAILED
         : NotificationStrings.DELETE_BABY_FAILED;
       this.notificationService.error(

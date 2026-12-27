@@ -57,7 +57,8 @@ export class BabiesService {
    *
    * A user who is no longer linked counts as removed, and nothing is written:
    * they left from another device, or the transaction ran again after its
-   * first commit went through. The rules would deny a write by then.
+   * first commit went through. The rules would deny a write by then. A baby
+   * that its last user has deleted meanwhile counts as left too.
    *
    * Rejects for the baby's last user: with nobody linked to it, nobody could
    * open the baby or delete it any more.
@@ -76,6 +77,8 @@ export class BabiesService {
         }
         return others;
       },
+      {},
+      { ignoreMissing: true },
     );
   }
 
