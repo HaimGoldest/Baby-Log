@@ -288,7 +288,30 @@ describe('babies/{babyId}, in the order the app uses them', () => {
     assert.equal(await commit(as(alice), arrayWrite(baby(), { usersUids: { remove: [bob.uid] } })), DENIED);
     assert.equal(await commit(as(alice), arrayWrite(baby(), { usersUids: { union: [carol.uid] } })), DENIED);
     assert.equal(await status(client.delete(`babies/${babyId}`, as(alice))), DENIED);
+
+    // BabiesService.removeUser writes the whole list without the member who leaves.
+    assert.equal(await commit(as(alice), updateWrite(baby(), { usersUids: [alice.uid] })), DENIED);
+    assert.equal(await commit(as(bob), updateWrite(baby(), { usersUids: [] })), DENIED);
+    assert.equal(await commit(as(bob), updateWrite(baby(), { usersUids: [alice.uid, carol.uid] })), DENIED);
+    assert.equal(await commit(as(bob), updateWrite(baby(), { usersUids: [alice.uid] })), ALLOWED);
+    assert.deepEqual((await client.read(`babies/${babyId}`))?.usersUids, [alice.uid]);
+  });
+
+  it('lets a user who left take the baby off their own profile, and nobody else do it', async () => {
+    const own = client.name(`users/${bob.uid}`);
+    const removal = arrayWrite(own, { babiesUids: { remove: [babyId] } });
+    assert.equal(await commit(as(alice), removal), DENIED);
+    assert.equal(await commit('anonymous', removal), DENIED);
+    assert.deepEqual((await client.read(`users/${bob.uid}`))?.babiesUids, [babyId]);
+
+    assert.equal(await commit(as(bob), removal), ALLOWED);
+    assert.deepEqual((await client.read(`users/${bob.uid}`))?.babiesUids, []);
+  });
+
+  it('still lets a member leave with arrayRemove, as older app versions do', async () => {
+    assert.equal(await commit(as(bob), arrayWrite(baby(), { usersUids: { union: [bob.uid] } })), ALLOWED);
     assert.equal(await commit(as(bob), arrayWrite(baby(), { usersUids: { remove: [bob.uid] } })), ALLOWED);
+    assert.deepEqual((await client.read(`babies/${babyId}`))?.usersUids, [alice.uid]);
   });
 
   it('lets only the last member delete the baby', async () => {
