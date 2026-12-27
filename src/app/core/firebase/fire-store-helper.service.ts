@@ -361,6 +361,8 @@ export class FireStoreHelperService {
    * @param uid Document ID.
    * @param field Name of the array field on the document.
    * @param mutate Pure function receiving the current array and returning the next one.
+   *   Returning the array it received means there is nothing to change: nothing
+   *   is written then, `stamp` included.
    * @param stamp Other fields to write in the same transaction, such as who
    *   made the change.
    * @returns A Promise that resolves once the transaction commits.
@@ -392,7 +394,10 @@ export class FireStoreHelperService {
           const current = this.convertTimestamps(
             snap.get(field) ?? []
           ) as TItem[];
-          transaction.update(refDoc, { ...stamp, [field]: mutate(current) });
+          const next = mutate(current);
+          if (next === current) return;
+
+          transaction.update(refDoc, { ...stamp, [field]: next });
         });
         console.log(
           `[FireStoreHelperService] committed ${collectionName}/${uid}.${field}`

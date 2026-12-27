@@ -17,6 +17,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { CommonModule, formatDate } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
+import { BabiesStore } from '../../../../core/stores/babies/babies.store';
 import { SessionStore } from '../../../../core/stores/session/session.store';
 import { ConfirmDialogService } from '../../../../core/services/confirm-dialog.service';
 import { NotificationService } from '../../../../core/services/notification.service';
@@ -66,6 +67,7 @@ export const BABY_EVENT_CARD_ITEM_SIZE = 158;
 })
 export class BabyEventCardComponent {
   private babyEventsService = inject(BabyEventsService);
+  private babiesStore = inject(BabiesStore);
   private sessionStore = inject(SessionStore);
   private dialog = inject(MatDialog);
   private confirmDialog = inject(ConfirmDialogService);
@@ -171,8 +173,10 @@ export class BabyEventCardComponent {
     if (this.pendingKind()) return;
 
     // Captured before the dialog opens, like the edit above: by the time it
-    // closes, this component may show another event.
+    // closes, this component may show another event, and a tapped push
+    // notification may have switched to another baby.
     const babyEvent = this.event();
+    const babyUid = this.babiesStore.baby()?.uid;
 
     const confirmed = await this.confirmDialog.confirm(
       {
@@ -184,7 +188,7 @@ export class BabyEventCardComponent {
       },
       this.destroyRef,
     );
-    if (confirmed) await this.deleteEvent(babyEvent);
+    if (confirmed) await this.deleteEvent(babyUid, babyEvent);
   }
 
   /** Names an event in the delete dialog, in the same terms as its card. */
@@ -196,9 +200,12 @@ export class BabyEventCardComponent {
     ]);
   }
 
-  private async deleteEvent(babyEvent: BabyEvent): Promise<void> {
+  private async deleteEvent(
+    babyUid: string,
+    babyEvent: BabyEvent,
+  ): Promise<void> {
     try {
-      await this.babyEventsService.deleteEvent(babyEvent);
+      await this.babyEventsService.deleteEvent(babyUid, babyEvent);
     } catch (error) {
       this.notificationService.error(
         error instanceof OfflineError

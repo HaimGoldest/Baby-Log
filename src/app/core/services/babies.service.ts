@@ -55,6 +55,10 @@ export class BabiesService {
    * leaving at the same time is not reverted, and the change is never queued
    * while offline.
    *
+   * A user who is no longer linked counts as removed, and nothing is written:
+   * they left from another device, or the transaction ran again after its
+   * first commit went through. The rules would deny a write by then.
+   *
    * Rejects for the baby's last user: with nobody linked to it, nobody could
    * open the baby or delete it any more.
    */
@@ -64,6 +68,8 @@ export class BabiesService {
       babyUid,
       this.usersField,
       (current) => {
+        if (!current.includes(userUid)) return current;
+
         const others = current.filter((uid) => uid !== userUid);
         if (others.length === 0) {
           throw new Error(`The last user of baby ${babyUid} cannot leave it.`);

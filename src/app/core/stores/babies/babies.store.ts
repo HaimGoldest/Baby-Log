@@ -181,30 +181,38 @@ export const BabiesStore = signalStore(
        * @param userUid The signed-in user.
        */
       async deleteBaby(babyUid: string, userUid: string): Promise<void> {
-        if (store.baby()?.uid !== babyUid) {
+        const baby = store.baby();
+        if (baby?.uid !== babyUid) {
           throw new Error(`Baby ${babyUid} is not selected, cannot delete it.`);
         }
 
-        const isShared = store.isShared();
-        const request = ++selection;
+        // Not `isShared`: when the user already left from another device, the
+        // one user still listed is someone else, and the baby is theirs.
+        const hasOtherUsers = (baby.usersUids ?? []).some(
+          (uid) => uid !== userUid,
+        );
+        selection++;
         // Detached before the write, whose snapshot can arrive before it
         // resolves and would show the baby without its user.
         watchBaby(null);
 
         try {
-          if (isShared) {
+          if (hasOtherUsers) {
             await store._babiesService.removeUser(babyUid, userUid);
           } else {
             await store._babiesService.delete(babyUid);
           }
         } catch (err) {
           console.error('Error deleting baby:', err);
-          if (request === selection) watchBaby(babyUid);
+          if (store.baby()?.uid === babyUid) watchBaby(babyUid);
           throw err;
         }
 
-        if (request === selection) patchState(store, { baby: null });
-        if (!isShared) deleteImage(babyUid);
+        // By uid, here and above, not by `selection`: opening another baby
+        // meanwhile takes a number even when it fails and leaves this one
+        // selected.
+        if (store.baby()?.uid === babyUid) patchState(store, { baby: null });
+        if (!hasOtherUsers) deleteImage(babyUid);
       },
 
       /**
